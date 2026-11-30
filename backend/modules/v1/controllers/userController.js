@@ -94,6 +94,30 @@ const userController = {
     async getEventCategories(request, res) {
         return userModule.getEventCategories(request, res);
     },
+
+    async getFamilyMembers(request, res) {
+        return userModule.getFamilyMembers(request, res);
+    },
+
+    async saveFamilyMember(request, res) {
+        return userModule.saveFamilyMember(request, res);
+    },
+
+    async deleteFamilyMember(request, res) {
+        return userModule.deleteFamilyMember(request, res);
+    },
+
+    async inviteFamilyMember(request, res) {
+        return userModule.inviteFamilyMember(request, res);
+    },
+
+    async getAds(request, res) {
+        return userModule.getAds(request, res);
+    },
+
+    async clickAd(request, res) {
+        return userModule.clickAd(request, res);
+    },
 };
 
 export default userController;

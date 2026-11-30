@@ -7,7 +7,7 @@ project without scanning every folder. Keep it up to date when you add an API, a
 | --- | --- |
 | `backend/` | Node.js (ES modules) + Express 5 + **PostgreSQL** API. Port 5020 |
 | `frontend/mobile/` | Expo / React Native app for members and executives (Android) |
-| `frontend/admin/` | Next.js 14 Super Admin panel. **Every screen uses the backend** (Login, Dashboard, Members, Events & Notices, Executives, Media Approval, Donations, Expenses, Financial Reports, App Settings, My Profile). There is no demo data in the panel any more |
+| `frontend/admin/` | Next.js 14 Super Admin panel. **Every screen uses the backend** (Login, Dashboard, Members, Events & Notices, Executives, Media Approval, Ads Campaigns, Donations, Expenses, Financial Reports, App Settings, My Profile). There is no demo data in the panel any more |
 
 ## Rules to always follow
 
@@ -20,12 +20,19 @@ project without scanning every folder. Keep it up to date when you add an API, a
    - **Content typed by people** (event `title` / `description` / `venue_name` / `venue_address`, notice `title` /
      `body`: `constant.TRANSLATABLE`) is stored once in its own table, as typed.
    - Its Gujarati and Hindi copies go in **`content_translations`** (one row per item × language × field). There is
-     **no automatic translation** (Google Translate was removed on 2026-11-17): rows are stored in the database, and
-     a language with no row shows the original text.
+     **no automatic translation** (Google Translate was removed on 2026-11-17): the creator types them in the event /
+     notice form (panel and app, "Gujarati & Hindi (optional)", sent as `translations: { gu: {…}, hi: {…} }`, saved by
+     `translator.saveTranslations` in the same transaction), and a language with no row shows the original text.
    - Never add `title_gu` / `name_hi`-style columns. To translate a new kind of content, add it to `TRANSLATABLE` and use
      `translatedColumns()` / `translationJoin()` in its list query.
    - One exception: the society's Gujarati name is the setting `society_name_gu` (App Settings → General). There is one
      society name, not a table of rows; the app and the panel header show it.
+   - Second exception: the Gujarati / Hindi **names of categories the admin types** (event categories, notice
+     categories, donation purposes, expense categories) are the setting `category_translations`
+     (`{ event: { <code>: { gu, hi } }, notice: { <tag>: … }, donation: { <purpose>: … }, expense: { <category>: … } }`,
+     App Settings → each category tab → "Names in Gujarati and Hindi"). Event category names are applied by the backend
+     (`categoryName()`: typed copy, else `category_<code>`, else the name); the others by the app's `t()`
+     (`setTypedNames()`, loaded from `GET /user/app-info`). The built-in ones keep their language-file / app translation.
 4. **There is no mobile-number verification.** Only the email is verified, by OTP (`users.email_verified_at`). Don't add
    `mobile_verified_at` or any mobile OTP flow. The mobile number is only stored and must be unique.
 5. **Write PostgreSQL SQL** (see "Database"). The project moved from MySQL on 2026-11-16.
@@ -147,7 +154,7 @@ backend/
     controllers/<area>Controller.js        one-line pass-through to the module
     module/<area>Module.js                 all logic + SQL
   database/
-    schema.sql                 all 26 tables (PostgreSQL)
+    schema.sql                 all 28 tables (PostgreSQL)
     seed.sql                   roles, modules, event_categories, app_settings
     sample_events_notices.sql  optional dev data (deletes + re-adds the sample rows)
     copy_mysql_to_postgres.js  one-time MySQL → PostgreSQL row copy
@@ -282,11 +289,13 @@ Media/photo fields go through `common.mediaUrl()` (a Cloudinary link stays as it
 - **Transactions**: `await db.transaction(async (tx) => { await tx.query(...); await query.insertQuery(t, row, "", tx); })`.
   Every `query.*` helper takes `tx` as its last argument; throwing inside rolls everything back (see `saveNoticeRows`).
 - **Content translations** (`config/translator.js`, table `content_translations`):
-  - **No outside service:** nothing translates automatically. The Gujarati / Hindi rows are stored in the table
-    (`source_hash` is not used any more).
+  - **No outside service:** nothing translates automatically. The creator types the Gujarati / Hindi copies; they are
+    stored with `saveTranslations(tx, "event" | "notice", id, translations)` (a filled field is upserted, "" deletes it,
+    `translations` left out = unchanged, for older apps). `source_hash` is not used any more (NULL).
   - **Reading:** the list queries use `translatedColumns()` + `translationJoin()` to return the user's language
     (falling back to the original).
-  - **Executive views** (`executiveView`, the owner's own detail) get the original, so they edit and save the original.
+  - **Executive views** (`executiveView`, the owner's own detail) get the original, so they edit and save the original,
+    plus `translations` (`translationsColumn()`: every stored copy as `{ gu: {…}, hi: {…} }`) for the edit forms.
   - **Notifications** about an event / notice show its translated title (and a notice's text); system `notify_*` titles
     come from the language files.
   - **No row** for a language → the original is shown, with no errors.
@@ -329,7 +338,7 @@ Media/photo fields go through `common.mediaUrl()` (a Cloudinary link stays as it
   - Add the table to `schema.sql`, and run the same SQL on the local database.
 - Table names and column names in SQL come from code, never from the request (`name_${lang}`-style building is gone; see rule 3).
 
-### Tables (24)
+### Tables (26)
 
 | Area | Tables |
 | --- | --- |
@@ -338,6 +347,7 @@ Media/photo fields go through `common.mediaUrl()` (a Cloudinary link stays as it
 | Content | `event_categories` (code, English `name`, color, sort_order), `events` (+ `latitude`/`longitude` pin), `event_images` (several images per event, `sort_order`), `event_volunteers`, `future_event_plans`, `notices`, `notice_recipients`, `media_items` |
 | Notifications | `notifications`, `notification_recipients` (per user/device, FCM status) |
 | Money | `donations` (+ `donor_name` for non-members, `donated_on`, `proof_url`, `verified_by`), `payments` (gateway), `executive_applications`, `society_transactions` (cash book; `paid` rows = expenses with `category`, `paid_to`, `status`, `bill_url`, `verified_by`), `upi_settings`, `generated_reports` |
+| Family / Ads | `family_members` (a member's family: name, relation, date_of_birth, mobile, `invited_at`; RFP 5A, 2026-11-30), `ad_campaigns` (Home banner: title, sponsor_name, image_url, link_url, start / end date, status active\|paused, sort_order, views, clicks) |
 | Other | `app_settings` (key/value). There is **no activity log table** (`audit_logs` was dropped on 2026-11-25 to save space) |
 
 Key statuses:
@@ -429,7 +439,7 @@ API field ↔ column:
     - A new executive (role API or approved request) gets `DEFAULT_EXECUTIVE_SECTIONS` (events, notices). Back to
       member → every permission removed (`changeRole` → `common.savePermissions`).
 
-## All APIs (83) – base `/api/v1`
+## All APIs (96) – base `/api/v1`
 
 Headers on every call:
 - `api-key` (always)
@@ -457,6 +467,7 @@ profile on start and when it comes back to the foreground, so a permission chang
 | PUT `/edit-profile` | any role | all optional: `username, address, email, profile_image_url`; `mobile_number` and `country_code` are refused | `{ userData }`, or with a new email `{ userData, new_email, resend_after_seconds }` (OTP mailed) |
 | POST `/verify-email-change` | any role | `email, otp` | `{ userData }` |
 | PUT `/change-password` | any role | `old_password, new_password, confirm_password` | – . Logs out the user's other devices |
+| PUT `/device-token` | any role | `device_token` (the phone's Expo push token; null / "" = push off for this phone) | – . Saved on this token's session (`user_devices.fcm_token`); taken off any other session that had it |
 
 Device fields (all optional): `device_token` (FCM), `device_type`, `device_name`, `device_model`, `os_version`, `uuid`, `ip`.
 
@@ -480,7 +491,7 @@ super_admin) unless the row says **executives** (super_admin + executive) or **s
 | GET `/event-categories` | – | `{ categories: [{ id, code, name (translated), color }] }` |
 | GET `/notices` | `page, limit, search, tag (one of App Settings' notice_tags, lowercase), from_date, to_date`. Executive / Super Admin only: `mine=true`, `manage=true` (every status), `status` (draft\|published) | `{ notices, pagination }`. Without `mine` / `status`: the notice board. With them: the executive view |
 | GET `/notices/:id` | – | `{ notice }`. The owner and the Super Admin get any status with `recipient_ids`; others what the notice board shows them (code 0 `rest_notice_not_found`) |
-| POST `/notices` | **executives**. `title, body, tag?, event_id?, audience? (all\|selected), recipient_ids (selected), action (draft\|publish), publish_at? (future = scheduled), email_members?` (Publish and Share, below). `tag` must be one of `notice_tags` (left out = the first), else `rest_notice_tag_invalid` | `{ notice }` |
+| POST `/notices` | **executives**. `title, body, tag?, event_id?, audience? (all\|selected), recipient_ids (selected), action (draft\|publish), publish_at? (future = scheduled), email_members?` (Publish and Share, below), `translations? { gu: { title, body }, hi: … }`. `tag` must be one of `notice_tags` (left out = the first), else `rest_notice_tag_invalid` | `{ notice }` |
 | PUT `/notices/:id` | **executives** (owner or Super Admin). The same body as POST (full replace; the recipient list is replaced) | `{ notice }` |
 | DELETE `/notices/:id` | **executives** (owner or Super Admin). Soft delete | – |
 | PUT `/notices/:id/status` | **executives** + Notices permission (owner or Super Admin). `status`: `published` \| `draft` | `{ notice }`. Published = live now (announced) |
@@ -496,7 +507,7 @@ super_admin) unless the row says **executives** (super_admin + executive) or **s
 | GET `/notification-settings` | – | `{ settings: { events, notices, payments } }` (the app's Settings → Notifications; all on by default) |
 | PUT `/notification-settings` | only the switches that change: `events, notices, payments` (booleans) | same as GET. A type switched off is no longer delivered to this user (`user_profiles.notify_*`, applied in `common.sendNotification`); `general` always is |
 | GET `/members` | `page, limit, search (name / member code), role (super_admin\|executive\|member)` | `{ members: [{ id, name, member_code, role, photo_url, mobile, email }], pagination }`. Only completed, active members with `directory_visible`. `mobile` / `email` are null unless the member allows it (`mobile_visible` / `email_visible`), it's the viewer, or the viewer is in `CONTACT_VISIBLE_ROLES` |
-| GET `/app-info` | – | `{ society_name, society_name_gu, show_gujarati_name, notice_tags, contact_email, phone, address, map_link, logo_url, social_links: [{ network (facebook\|instagram\|x\|youtube), url }] }`. Only filled links, in `SOCIAL_NETWORKS` order (App Settings → Social Networking); the app's side menu shows them |
+| GET `/app-info` | – | `{ society_name, society_name_gu, show_gujarati_name, notice_tags, contact_email, phone, address, map_link, app_share_link, logo_url, social_links: [{ network (facebook\|instagram\|x\|youtube), url }] }`. Only filled links, in `SOCIAL_NETWORKS` order (App Settings → Social Networking); the app's side menu shows them |
 | GET `/event-plans` | **executives** + Events permission. `page, limit, status (idea\|planning\|approved\|dropped\|converted), search` | `{ plans: [{ id, title, notes, tentative_date, status, created_by, created_by_name, created_at, can_edit (own or Super Admin) }], pagination }`. One shared board (`future_event_plans`), soonest date first |
 | POST `/event-plans`, PUT `/event-plans/:id` | **executives** + Events permission (edit: owner or Super Admin). `title, notes?, tentative_date?, status` | `{ plan }` |
 | DELETE `/event-plans/:id` | **executives** + Events permission (owner or Super Admin). Soft delete | – |
@@ -505,6 +516,12 @@ super_admin) unless the row says **executives** (super_admin + executive) or **s
 | POST `/donations` | `amount, purpose (one of the settings' `donation_purposes`), method (upi_app\|upi_qr\|cash), reference_no?` (the 12-digit UTR: only older app builds send it here; dropped for cash) | `{ donation }`, status `pending`. **UPI without a UTR** = saved before paying (`rest_donation_started`), so its receipt number goes in the UPI note; the same amount + purpose again within 48 h returns the same unpaid donation. No admin alert until the UTR comes. Cash / with a UTR → `rest_donation_recorded` + admin alert |
 | PUT `/donations/:id/payment` | `reference_no` (12-digit UTR), `method? (upi_app\|upi_qr)`, `proof_url?` (screenshot, Cloudinary `proofs/user_<id>/`) | `{ donation }`. Own unpaid UPI donation only (else `rest_donation_payment_already_sent` / `rest_donation_not_found`). Alerts the Super Admins. A UTR can be used once (`uq_donations_upi_reference`, code 0 `rest_donation_reference_used`) |
 | GET `/executive-request` | – | `{ application \| null, executive_min_donation }`: the latest request (`status, donation_amount, reference_no, reason, payment_proof_url, review_note, …`) |
+| GET `/family-members` | – | `{ family_members: [{ id, name, relation, date_of_birth, country_code, mobile_number, invited_at, on_app }], max (FAMILY_MAX_MEMBERS 20), share: { message, link } }`. Own family only. `on_app` = a user with that mobile exists. `share` = the Share App text in the app language |
+| POST `/family-members`, PUT `/family-members/:id` | `name, relation (FAMILY_RELATIONS), date_of_birth? (not future), country_code?, mobile_number?` | `{ family_member }`. More than `FAMILY_MAX_MEMBERS` → `rest_family_limit_reached` |
+| DELETE `/family-members/:id` | – | soft delete |
+| PUT `/family-members/:id/invite` | – ("Send Request") | `{ family_member (invited_at set), share: { message (family_invite_message in the app language, with their name, the society and the link), link (App Settings `app_share_link`) } }`. The app sends it by WhatsApp (their number) or the share sheet; the server sends nothing |
+| GET `/ads` | – | `{ ads: [{ id, title, sponsor_name, image_url, link_url }] }`: the campaigns running today (active, start_date ≤ today ≤ end_date), by `sort_order`, max `AD_HOME_LIMIT` 5. Each one sent counts a view (same UPDATE … RETURNING) |
+| POST `/ads/:id/click` | – | – . One more click (the app then opens `link_url`) |
 | POST `/executive-request` | **members only** (route). `donation_amount (>= the settings' `executive_min_donation`), reference_no, reason, payment_proof_url?` (Cloudinary `proofs/user_<id>/`) | `{ application }`. One pending request at a time (`rest_executive_request_pending`); linked to the member's donation with the same `reference_no` |
 
 Executive view (`executiveView: true` in `userModule.listEvents / listNotices / listMedia`) adds these fields:
@@ -520,7 +537,7 @@ Item shapes:
 - **event** also has `organizer_name`, `contact_number`, `latitude`, `longitude` (numbers or null) and `images` (array of links, in order; the first is the cover when no poster was sent).
 - **media**: `{ id, media_type, media_url, thumbnail_url, caption, status, rejection_reason, event_id, created_at, uploaded_by_name, is_mine (0/1), category: { id, name, color } }`
 
-Notifications (in-app; FCM push comes later):
+Notifications (in-app list + push to the phones):
 - **Always send through the one common function** (never insert into `notifications` yourself):
   ```js
   common.sendNotification({
@@ -534,7 +551,22 @@ Notifications (in-app; FCM push comes later):
   });
   ```
   It writes one `notifications` row and one `notification_recipients` row per receiver (own read state each), and
-  never throws. FCM push will be added inside it, so every caller gets push automatically.
+  never throws. Then it calls `common.sendPush(notification_id)` (not awaited), so every caller gets push automatically.
+- **Push** (2026-11-30): through Expo's push service (`constant.EXPO_PUSH_URL`, no library: `fetch`, `PUSH_BATCH_SIZE`
+  100 a request), which passes it to FCM (Android) / APNs (iOS).
+  - The app sends its Expo push token after login and on every start (`PUT /auth/device-token` → `user_devices.fcm_token`,
+    the column keeps its old name). Logout / role change clear it (`LOGGED_OUT_DEVICE`).
+  - `sendPush` reads the notification's recipients (already filtered by the notification switches) × their active
+    devices with a token, in each user's `preferred_language` (`notify_*` titles from the language files, an event /
+    notice title from `content_translations`). `data` = `{ notification_id, type, ref_type, ref_id }` (the app opens it).
+  - `notification_recipients.delivery_status`: `sent` (Expo accepted it), `failed`, `no_device`. A `DeviceNotRegistered`
+    ticket clears that token.
+  - **Android needs Firebase** (one-time setup, not done yet): create a Firebase project with package
+    `com.gaamtoda.society`, put its `google-services.json` in `frontend/mobile/` and add
+    `"googleServicesFile": "./google-services.json"` under `android` in `app.json`, then upload the FCM V1 service
+    account key in EAS (`npx eas-cli@latest credentials` → Android → Google Service Account → FCM V1), and build a new APK.
+    Until then the app can't get a token (it fails quietly; the in-app list works). Expo Go on Android has no push.
+  - SMS / WhatsApp alerts are **not** built (paid providers; the client declined the extra cost).
 - Called from: event review (→ creator), gallery review (→ uploader), role change and executive request rejection
   (→ that member), and `notifyNewContent()` (new event → everyone, new notice → everyone or its selected recipients).
 - New events and notices: `common.notifyNewContent()` announces every posted event and published notice whose
@@ -580,7 +612,7 @@ The panel logs in here, then uses the same token on every shared API (`/user/eve
 | GET `/backup` | superAdmin | – | `{ file_name, tables, sql }`: every row of every table as SQL (`INSERT … json_populate_record`, parents first, then the id sequences and `member_code_seq`); the panel saves it as a `.sql` file (App Settings → Backup & Data). Sets `last_backup_at`. Restore: an empty database + `schema.sql` (not seed.sql), then `psql -f` the file |
 
 | GET `/members` | superAdmin | `page, limit, search (name / mobile / email / member code), role (member\|executive), status (active\|suspended), signup (completed\|pending), from_date, to_date (join date), sort (name\|joined\|member_code), order (asc\|desc)` | `{ members: [{ id, member_code, name, email, country_code, mobile, role, status, signup, is_verified, address, photo_url, joined_on, last_login_at }], pagination }`. Every member / executive that isn't deleted, any status / sign-up step. **The Super Admin is not listed** (nor counted in the dashboard's `total_members`) |
-| GET `/members/:id` | superAdmin | – | `{ member, donations: { confirmed_count, confirmed_total, recent (5) } }` |
+| GET `/members/:id` | superAdmin | – | `{ member, donations: { confirmed_count, confirmed_total, recent (5) }, family_members }` (family = the app's My Family, same shape as `GET /user/family-members`) |
 | POST `/members` | superAdmin | `username, email, country_code? (+91), mobile_number, password, address?, member_code? (empty = the next GM code), role? (member\|executive)` | `{ member }`. Added by hand for people who don't sign up in the app: sign-up `completed`, email counted as verified, an executive gets `DEFAULT_EXECUTIVE_SECTIONS`. They log in with that email / mobile and password. Taken email / mobile / code → the same errors as PUT |
 | PUT `/members/:id` | superAdmin | only what changes: `username, email, country_code + mobile_number (together), address, member_code` | `{ member }`. Taken email / mobile / member code → code 0 (`rest_email_already_exists`, `rest_mobile_used_by_other`, `rest_member_code_already_exists`) |
 | PUT `/members/:id/status` | superAdmin | `status`: `active` \| `suspended` | `{ member }`. Suspended = deactivated: tokenMiddleware refuses them on the next request (HTTP 401) |
@@ -634,6 +666,9 @@ Routes: the Super Admin, or an executive with that permission section (`requireP
 | GET `/reports/data/:type` | `summary\|donation\|expense\|category\|monthly\|custom` + `from_date, to_date, category, mode, page, limit` | `{ rows, pagination }`. Lists are paged; summary / category / monthly are totals added up by the database |
 | GET `/reports`, POST `/reports`, DELETE `/reports/:id` | POST: `report_type, from_date?, to_date?, category?, mode?` | the "Generated Reports" history (`generated_reports`). The panel builds the file in the browser |
 | GET `/settings` | – | `{ settings: { society_name, society_name_gu, contact_email, phone, address, map_link, logo_url, show_gujarati_name, executive_min_donation, allow_registration, allow_uploads, require_media_approval, event_notifications, notify_new_member, notify_donation, notify_executive_request, notify_media_upload, notify_expense, donation_purposes, expense_categories, notice_tags (lowercase), social_links: { facebook, instagram, x, youtube }, last_backup_at }, event_categories, upi }` |
+| GET `/ads` | `page, limit, search (title / sponsor), status (active\|paused\|live\|scheduled\|ended), sort (start\|end\|views\|clicks), order` | `{ ads: [{ id, title, sponsor_name, image_url, link_url, start_date, end_date, status, state (live\|scheduled\|ended\|paused), sort_order, views, clicks, created_at, updated_at }], counts: { all, active, paused, live, scheduled, ended } (with the search), pagination }`. **superAdmin** only (Ads Campaigns) |
+| POST `/ads`, PUT `/ads/:id` | `title, sponsor_name?, image_url (Cloudinary `ads/<yyyy>/<mm>`, else `rest_invalid_media_folder`), link_url?, start_date, end_date (>= start), status (default active), sort_order (0 first)` | `{ ad }` |
+| PUT `/ads/:id/status`, DELETE `/ads/:id` | `status`: active \| paused / – (soft delete) | `{ ad }` / – |
 | PUT `/settings` | only what changes (not `last_backup_at`); `social_links` (https links, "" = hidden); `event_categories: [{ id?, name }]` (the full list: no id = add, left out = hidden), `upi: { payee_name, upi_id, qr_image_url?, display_note? } \| null` | same as GET |
 
 Money rules:
@@ -663,15 +698,25 @@ rows (JSON values); cached in memory, `common.saveSettings()` clears it). They a
   executive request, a member's upload waiting for approval, and an executive's donation entry (`notify_donation`) or
   expense (`notify_expense`) saved as pending (the Super Admin's own entries don't alert);
 - `notice_tags` → the notice categories (`notices.tag`, lowercase; the CHECK was dropped on 2026-11-23). important /
-  general / event are translated in the app; the society's own show as typed (Title Case). Removing one leaves old
-  notices as they are;
-- `society_name` / `society_name_gu` → the panel header and PDFs (`lib/exporters.ts` `setSociety`: name, logo, phone, address), the app's
-  header, splash, menu, receipts, reports and share text (`GET /user/app-info`).
+  general / event are translated in the app; the society's own show their `category_translations` name, else as typed
+  (Title Case). Removing one leaves old notices as they are;
+- `category_translations` → the Gujarati / Hindi names of every category (rule 3). `PUT /admin/settings` takes the
+  notice / donation / expense kinds in `category_translations` and the event ones as `gu` / `hi` on each
+  `event_categories` item (`GET` returns them there too);
+- `society_name` / `society_name_gu` / `show_gujarati_name` / `logo_url` → the panel header, login page (`lib/brand.ts`
+  keeps the last ones seen) and PDFs (`lib/exporters.ts` `setSociety`: name, the Gujarati name drawn as an image above
+  it (jsPDF has no Gujarati font), logo, phone, address); the emails (`common.mailSociety`, `name_gu`); the app's header,
+  splash, menu, profile (`societyTitle()` / `societyLogo()` in `services/appInfo.ts`: the Gujarati name when it is shown,
+  else the English one; App Settings' logo, else the bundled one), its PDFs (`pdfPage`: Gujarati line above the
+  English name), receipts, reports and share text (`GET /user/app-info`).
+- `donation_purposes` → the app's Donate screen chips (`useDonationSettings`, reloaded every time a screen opens) and
+  the executive's Add Donation; the backend refuses any other purpose.
+- `app_share_link` → the app's download link (Play Store) sent by Share App and the family invitations.
 - With several backend servers, the cache would only clear on the one that saved (one server today).
 
 Event body fields:
 - **Required**: `category_id, title, event_date (yyyy-mm-dd), start_time (HH:mm), venue_name, action`.
-- **Optional**: `email_members (Publish and Share), description, end_date (>= event_date), end_time, venue_address, map_link, organizer_name, contact_number, poster_url, images (max `EVENT_MAX_IMAGES` links, replaces the list on edit), latitude + longitude (both or neither), plan_id (create only: the Event Planning plan it comes from, own or any for the Super Admin; the plan becomes `converted` with `converted_event_id`, in the same transaction)`. The poster and the images must be in the `events/` Cloudinary folder. The event and its images are saved in one transaction.
+- **Optional**: `translations ({ gu: { title, description, venue_name, venue_address }, hi: … }, see Content translations), email_members (Publish and Share), description, end_date (>= event_date), end_time, venue_address, map_link, organizer_name, contact_number, poster_url, images (max `EVENT_MAX_IMAGES` links, replaces the list on edit), latitude + longitude (both or neither), plan_id (create only: the Event Planning plan it comes from, own or any for the Super Admin; the plan becomes `converted` with `converted_event_id`, in the same transaction)`. The poster and the images must be in the `events/` Cloudinary folder. The event and its images are saved in one transaction.
 
 Event status flow:
 - `draft`: saved, not shown to members.
@@ -690,10 +735,11 @@ Notice flow:
 
 ## Not built yet (planned)
 
-- Push notifications (FCM; tables exist). SMS / WhatsApp API alerts. There is **no payment gateway**: the app takes
+- SMS / WhatsApp API alerts (push is built, 2026-11-30; Android needs the Firebase setup above). There is **no payment gateway**: the app takes
   UPI (UPI app / QR code) and cash only; card and net banking were removed from the app on 2026-11-26 (the `payments`
   table and the `gateway` method value stay unused).
-- RFP items not started: Ads Campaign panel, admin theme panel, admin 2FA, family members (5A).
+- RFP items not started: admin theme panel, admin 2FA, admin audit trail / login history. Built on 2026-11-30: Ads
+  Campaigns (panel + Home banner), family members (5A, My Family + Send Request + Share App), push notifications.
 - Settings the client asked about (executive minimum donation, society name) are now in App Settings; `cash_entry_mode` in `app_settings` is still an open question.
 
 ## Frontends (short)
@@ -729,9 +775,20 @@ Notice flow:
     (`email_members`); the primary button then reads Post & Share / Publish & Share.
 - **Sharing**: events and notices go to WhatsApp with the venue and a Google Maps link (`services/share.ts`, `wa.me`):
   the event's own pin or map link, else the society's `map_link` + `address` (App Settings → General → Society Map
-  Link), else a Maps search for the venue;
+  Link), else a Maps search for the venue. The event's location is set when it is created: in the app (Create Event →
+  Venue Address, "Location on Map" link, "Use my current location" pin via `expo-location`) or in the panel (Location:
+  a Google Maps link, or "lat, long" coordinates that become the pin). The panel's Events & Notices rows and view
+  dialogs have **Share on WhatsApp** (`lib/share.ts`, same text, opens wa.me);
   a verified donation's receipt PDF and the My Donations summary (PDF / Excel) open the share sheet
   (`services/receipt.ts`, expo-print + expo-sharing).
+- **My Family** (`screens/FamilyScreen.tsx`, Profile → My Family and the side menu): add / edit / remove family members,
+  "Send Request" (`PUT /user/family-members/:id/invite`, then WhatsApp to their number or the share sheet). **Share App**
+  (`services/shareApp.ts`, side menu, Profile, My Family) shares the society name + `app_share_link`.
+- **Sponsor banners** (`components/home/AdBanner.tsx` on Home and the Executive Dashboard): `GET /user/ads`, auto-slides,
+  a tap → `POST /user/ads/:id/click` + opens the link. Nothing shows when no campaign runs.
+- **Push** (`services/push.ts`): `configurePush` + `listenForPushTaps` in App.tsx (a tap opens the event / notice /
+  gallery / notifications list, also from a cold start), `registerForPush` after login and on start (AuthContext),
+  `expo-notifications` plugin in `app.json` (channel `default` = `constant.PUSH_CHANNEL_ID`).
 - **Every app PDF** (receipt, My Donations summary, the executive reports) is built with `pdfPage()` in
   `services/pdfLayout.ts`: the same DON receipt design as the panel (band, logo + name, contact, grey box, body,
   Note panel, thank-you line, footer), in English with `Rs.` amounts. New PDFs must use it too.
@@ -768,6 +825,12 @@ Notice flow:
       already seen makes **no API call**;
     - `useBackendAction(keys, run)`: after a change, marks the screen's cache old (only the page on screen reloads)
       and shows the backend's message as a toast.
+  - **Ads Campaigns** (`app/(admin)/ads`, `services/adminAds.ts`, `hooks/useAds.ts`): tabs All / Live / Scheduled / Paused /
+    Ended with counts, search, views / clicks / CTR, add / edit (banner to Cloudinary `ads/<yyyy>/<mm>`, `uploadAdImage`),
+    pause / activate, delete. Member detail shows the member's **Family Members**.
+  - **Expenses → Period Report** (PDF / Excel): the picked period (Month ‹ › by default use) with the screen's filters:
+    a Summary (income, verified / pending / rejected expenses, net), Verified Expenses by Category, then every expense.
+    `ExportTable.sections` (small tables before the main one) works for every export.
   - **Exports**: `exportTable(table, fileName, 'excel' | 'pdf')` in `lib/exporters.ts` (PDF via `jspdf-autotable`
     in the **DON receipt design**, `pdfKit` in exporters: grey band, logo + society name + title, contact, the grey box
     with report / filters / records / date / pages, the table (column header repeated), the Note panel, the society

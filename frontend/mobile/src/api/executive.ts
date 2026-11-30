@@ -3,7 +3,7 @@
 // shows the screens the user's permissions allow (AuthUser.permissions).
 import { request } from './client';
 import type { ApiEvent, Pagination } from './user';
-import type { Donation, DonationStatus, PaymentMode } from '../types';
+import type { ContentCopies, Donation, DonationStatus, PaymentMode } from '../types';
 
 /** "?page=2&search=x", leaving out empty values. */
 const toQuery = (params: Record<string, string | number | boolean | undefined | null>) =>
@@ -19,6 +19,8 @@ export type ApiEventStatus = 'draft' | 'scheduled' | 'posted' | 'cancelled';
 
 /** An event in the creator's view: the public fields plus its workflow status */
 export type ApiExecEvent = ApiEvent & {
+  /** The Gujarati / Hindi copies stored with it (for the edit form) */
+  translations?: ContentCopies;
   status: ApiEventStatus;
   publish_at: string | null;
   posted_at: string | null;
@@ -45,6 +47,13 @@ export type EventBody = {
   publish_at?: string;
   /** Create only: the Event Planning plan this event is made from */
   plan_id?: number;
+  venue_address?: string | null;
+  /** The event's own location (shared with it): a Google Maps link, and / or the pin (both or neither) */
+  map_link?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  /** The title / description / venue in Gujarati and Hindi ("" removes a copy) */
+  translations?: ContentCopies;
 };
 
 export const createEvent = (body: EventBody) => request<{ event: ApiExecEvent }>('POST', '/user/events', { body });
@@ -65,6 +74,8 @@ export type NoticeBody = {
   action: 'draft' | 'publish';
   /** Publish and Share: also email the notice to the members when it goes live */
   email_members?: boolean;
+  /** The title / text in Gujarati and Hindi ("" removes a copy) */
+  translations?: ContentCopies;
 };
 export type ApiNoticeStatus = 'draft' | 'published';
 /** A notice in its creator's view: the board fields plus its status */
@@ -77,6 +88,8 @@ export type ApiExecNotice = {
   status: ApiNoticeStatus;
   published_at: string | null;
   email_members?: 0 | 1;
+  /** The Gujarati / Hindi copies stored with it (for the edit form) */
+  translations?: ContentCopies;
   created_at: string;
   updated_at: string;
 };

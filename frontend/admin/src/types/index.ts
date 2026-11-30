@@ -244,14 +244,36 @@ export type MemberDonation = {
 };
 
 /** GET /admin/members/:id */
+/** A family member the member added in the app (Profile → My Family, RFP 5A) */
+export type FamilyMember = {
+  id: number;
+  name: string;
+  relation: string;
+  /** yyyy-mm-dd */
+  date_of_birth: string | null;
+  country_code: string | null;
+  mobile_number: string | null;
+  /** When the member sent them the app invitation ("Send request") */
+  invited_at: string | null;
+  /** Someone with this mobile already uses the app */
+  on_app: boolean;
+};
+
 export type AdminMemberDetails = {
   member: AdminMember;
   donations: { confirmed_count: number; confirmed_total: number; recent: MemberDonation[] };
+  family_members: FamilyMember[];
 };
 
 export type EventStatusCode = 'draft' | 'scheduled' | 'posted' | 'cancelled';
 
 /** An event as GET /user/events?manage=true returns it (management view) */
+/**
+ * The Gujarati / Hindi copies of an event's / notice's text, typed by its creator (content_translations):
+ * { gu: { title: '…', description: '…' }, hi: { … } }
+ */
+export type ContentCopies = Partial<Record<'gu' | 'hi', Record<string, string>>>;
+
 export type BackendEvent = {
   id: number;
   title: string;
@@ -272,6 +294,8 @@ export type BackendEvent = {
   is_featured: 0 | 1;
   event_status: 'upcoming' | 'ongoing' | 'completed';
   category: { id: number; code: string; name: string; color: string };
+  /** The Gujarati / Hindi copies stored with it */
+  translations?: ContentCopies;
   status: EventStatusCode;
   publish_at: string | null;
   posted_at: string | null;
@@ -302,6 +326,8 @@ export type BackendNotice = {
   email_members: 0 | 1;
   recipient_count: number;
   recipient_ids?: number[];
+  /** The Gujarati / Hindi copies stored with it */
+  translations?: ContentCopies;
   created_by: number;
   created_by_name: string | null;
   created_at: string;

@@ -16,6 +16,23 @@ const futureTime = Joi.date().iso().greater("now").messages({ "date.greater": "{
 // Create and edit send the whole event (edit replaces every field), plus what to do with it:
 //   draft → saved for later; post → live now; schedule → live at publish_at.
 // There is no approval step: post / schedule go live for every creator
+// The Gujarati / Hindi copies typed with an event / notice: { gu: { title, … }, hi: { … } }. Every field optional;
+// "" removes that copy (the language then shows the original). Left out = the stored copies stay as they are
+const copyText = (max) => Joi.string().trim().max(max).allow("", null);
+const translationsOf = (fields) => Joi.object(Object.fromEntries(
+    constant.TRANSLATION_LANGUAGES.map((lang) => [lang, Joi.object(fields)]),
+));
+const eventTranslations = translationsOf({
+  title: copyText(constant.TITLE_MAX_LENGTH),
+  description: copyText(constant.DESCRIPTION_MAX_LENGTH),
+  venue_name: copyText(constant.VENUE_MAX_LENGTH),
+  venue_address: copyText(constant.ADDRESS_LINE_MAX_LENGTH),
+});
+const noticeTranslations = translationsOf({
+  title: copyText(constant.TITLE_MAX_LENGTH),
+  body: copyText(constant.DESCRIPTION_MAX_LENGTH),
+});
+
 const eventSchema = Joi.object({
   category_id: id.required(),
   title: Joi.string().trim().max(constant.TITLE_MAX_LENGTH).required(),
@@ -43,6 +60,7 @@ const eventSchema = Joi.object({
   plan_id: id.allow(null),
   // Publish and Share: also email the event to every member when it goes live (post now, or when scheduled)
   email_members: Joi.boolean().default(false),
+  translations: eventTranslations,
 }).and("latitude", "longitude").messages({ "object.and": "latitude and longitude must be sent together" });
 
 // ---------- Notices ----------
@@ -60,6 +78,7 @@ const noticeSchema = Joi.object({
   publish_at: futureTime,
   // Publish and Share: also email the notice to its members when it goes live
   email_members: Joi.boolean().default(false),
+  translations: noticeTranslations,
 });
 
 // ---------- Media (gallery moderation) ----------

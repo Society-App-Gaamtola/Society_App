@@ -5,7 +5,7 @@ import schemas from "../validation_rules/adminValidation.js";
 import constant from "../../../config/constant.js";
 
 const {
-  loginSchema, dashboardSchema, memberListSchema, memberEditSchema, memberCreateSchema, memberStatusSchema, executiveListSchema, executivePermissionsSchema,
+  adListSchema, adSchema, adStatusSchema, loginSchema, dashboardSchema, memberListSchema, memberEditSchema, memberCreateSchema, memberStatusSchema, executiveListSchema, executivePermissionsSchema,
   donationListSchema, donationSchema, donationStatusSchema, expenseListSchema, expenseSchema, expenseStatusSchema,
   financeSchema, reportDataSchema, reportListSchema, reportSaveSchema, settingsSchema,
 } = schemas;
@@ -77,6 +77,15 @@ adminRoutes.post("/reports", ...reportsSection, middleware.validateJoi(reportSav
 adminRoutes.delete("/reports/:id", ...reportsSection, adminController.deleteReport);
 // Rows of one report (summary | donation | expense | category | monthly | custom). Lists are paged
 adminRoutes.get("/reports/data/:type", ...reportsSection, middleware.validateJoi(reportDataSchema, true), adminController.getReportData);
+
+// ---------- Ads Campaigns (the app's Home banner) ----------
+// ?page=&limit=&search=&status= (active | paused | live | scheduled | ended)&sort=&order= → ads + tab counts
+adminRoutes.get("/ads", superAdmin, middleware.validateJoi(adListSchema, true), adminController.getAds);
+adminRoutes.post("/ads", superAdmin, middleware.validateJoi(adSchema), adminController.saveAd);
+adminRoutes.put("/ads/:id", superAdmin, middleware.validateJoi(adSchema), adminController.saveAd);
+// Body: status (active | paused)
+adminRoutes.put("/ads/:id/status", superAdmin, middleware.validateJoi(adStatusSchema), adminController.setAdStatus);
+adminRoutes.delete("/ads/:id", superAdmin, adminController.deleteAd);
 
 // ---------- App settings ----------
 adminRoutes.get("/settings", ...settingsSection, adminController.getAppSettings);

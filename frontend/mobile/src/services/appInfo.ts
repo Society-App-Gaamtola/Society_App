@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getAppInfo, type ApiAppInfo } from '../api/user';
-import { SOCIETY_NAME, SOCIETY_NAME_GU, STORAGE_KEYS } from '../config';
+import { LOGO, SOCIETY_NAME, SOCIETY_NAME_GU, STORAGE_KEYS } from '../config';
+import { fonts } from '../theme';
+import { setTypedNames } from '../i18n';
 
 /**
  * The society's details from App Settings (GET /user/app-info): the English and Gujarati names, the notice
@@ -33,8 +35,25 @@ const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => listeners.delete(listener);
 };
+/**
+ * The names typed in App Settings (notice / donation / expense categories) with their Gujarati / Hindi copies, for
+ * t(): a notice category under its tag and its label ("garba prasad" and "Garba Prasad")
+ */
+const applyTypedNames = (details: AppInfo) => {
+  const copies = details.category_translations ?? {};
+  const names: Record<string, { gu?: string; hi?: string }> = {};
+  for (const kind of ['donation', 'expense', 'notice'] as const) {
+    for (const [name, copy] of Object.entries(copies[kind] ?? {})) {
+      names[name] = copy;
+      if (kind === 'notice') names[noticeTagLabel(name)] = copy;
+    }
+  }
+  setTypedNames(names);
+};
+
 const publish = (next: AppInfo) => {
   info = next;
+  applyTypedNames(next);
   listeners.forEach((listener) => listener());
 };
 
@@ -48,7 +67,10 @@ export const useAppInfo = () => useSyncExternalStore(subscribe, getSocietyInfo);
 export async function loadSavedAppInfo() {
   try {
     const saved = await AsyncStorage.getItem(STORAGE_KEYS.appInfo);
-    if (saved) info = { ...DEFAULT_INFO, ...JSON.parse(saved) };
+    if (saved) {
+      info = { ...DEFAULT_INFO, ...JSON.parse(saved) };
+      applyTypedNames(info);
+    }
   } catch {
     // Keep the defaults when storage is unavailable
   }
@@ -72,6 +94,18 @@ export async function refreshAppInfo() {
     // Offline or logged out: keep the saved details
   }
 }
+
+/**
+ * The name the app shows (header, splash, menu, profile), as App Settings says: the Gujarati name when
+ * "Show Gujarati name" is on, otherwise the English one. `font` suits the script (Gujarati or Latin).
+ */
+export const societyTitle = (details: AppInfo) =>
+  details.show_gujarati_name && details.society_name_gu
+    ? { name: details.society_name_gu, font: fonts.gujaratiHeading, gujarati: true }
+    : { name: details.society_name, font: fonts.bold, gujarati: false };
+
+/** App Settings' logo (Cloudinary link), else the logo bundled with the app */
+export const societyLogo = (details: AppInfo) => (details.logo_url ? { uri: details.logo_url } : LOGO);
 
 /** A name on two lines (header, splash): broken at the space nearest the middle */
 export function twoLines(name: string) {

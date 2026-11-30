@@ -95,6 +95,10 @@ export type ApiAppInfo = {
   address: string;
   /** The society's Google Maps link: the default location in shared events (App Settings; "" = none) */
   map_link?: string;
+  /** The app's download link (Play Store), sent by Share App and the family invitations (App Settings) */
+  app_share_link?: string;
+  /** Gujarati / Hindi names typed in App Settings for the society's categories (event ones arrive translated) */
+  category_translations?: Partial<Record<'event' | 'notice' | 'donation' | 'expense', Record<string, { gu?: string; hi?: string }>>>;
   logo_url: string | null;
   /** Only the networks the admin filled in (App Settings → Social Networking), in display order */
   social_links: { network: SocialNetwork; url: string }[];
@@ -176,3 +180,48 @@ export const toNotice = (n: ApiNotice): Notice => ({
   // A category the society added in App Settings: its name as typed, with a tag icon
   ...(NOTICE_TAG[n.tag] ?? { tag: noticeTagLabel(n.tag), icon: 'pricetag-outline' }),
 });
+
+// ---------- My Family (RFP 5A) ----------
+
+export type FamilyRelation = 'spouse' | 'son' | 'daughter' | 'father' | 'mother' | 'brother' | 'sister' | 'grandparent' | 'grandchild' | 'other';
+
+export type ApiFamilyMember = {
+  id: number;
+  name: string;
+  relation: FamilyRelation;
+  /** yyyy-mm-dd */
+  date_of_birth: string | null;
+  country_code: string | null;
+  mobile_number: string | null;
+  /** When "Send Request" was last used for them */
+  invited_at: string | null;
+  /** Someone with this mobile already uses the app */
+  on_app: boolean;
+};
+
+/** The invitation / Share App text (in the app language) and the download link from App Settings */
+export type ShareText = { message: string; link: string };
+
+export type FamilyMemberBody = {
+  name: string;
+  relation: FamilyRelation;
+  date_of_birth: string | null;
+  country_code?: string;
+  mobile_number: string | null;
+};
+
+export const getFamilyMembers = () =>
+  request<{ family_members: ApiFamilyMember[]; max: number; share: ShareText }>('GET', '/user/family-members');
+export const saveFamilyMember = (body: FamilyMemberBody, id?: number) =>
+  request<{ family_member: ApiFamilyMember }>(id ? 'PUT' : 'POST', id ? `/user/family-members/${id}` : '/user/family-members', { body });
+export const deleteFamilyMember = (id: number) => request('DELETE', `/user/family-members/${id}`);
+/** "Send Request": records the invitation and returns its text; the app then opens WhatsApp / the share sheet */
+export const inviteFamilyMember = (id: number) =>
+  request<{ family_member: ApiFamilyMember; share: ShareText }>('PUT', `/user/family-members/${id}/invite`);
+
+// ---------- Ads (panel → Ads Campaigns; the Home banner) ----------
+
+export type ApiAd = { id: number; title: string; sponsor_name: string | null; image_url: string; link_url: string | null };
+/** The ads running today (each one sent counts as a view) */
+export const getAds = () => request<{ ads: ApiAd[] }>('GET', '/user/ads');
+export const clickAd = (id: number) => request('POST', `/user/ads/${id}/click`);

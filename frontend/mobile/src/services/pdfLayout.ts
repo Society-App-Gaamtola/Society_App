@@ -5,7 +5,8 @@ import { getSocietyInfo } from './appInfo';
  * the donation receipt, the executive reports and the My Donations summary. Grey band, logo + society name (maroon)
  * + the PDF's title, contact on the right, an optional greeting, the grey box (society / number, party / id,
  * date / status), the PDF's own body, the grey Payment Details / Note panel, a dotted thank-you line and the
- * society's address + telephone at the bottom. The PDFs are in English, like the admin panel's.
+ * society's address + telephone at the bottom. The PDFs are in English, like the admin panel's (the Gujarati name is
+ * printed above the English one when App Settings shows it).
  */
 
 export const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -54,7 +55,8 @@ const STYLE = `
   .band { height: 14px; background: #9E9E9E; }
   .head { display: flex; align-items: center; gap: 16px; padding: 16px 0 14px; border-bottom: 1px solid #DDD; }
   .head img { width: 96px; height: 96px; }
-  .title { flex: 1; } .title h1 { margin: 0; font-size: 26px; line-height: 1.15; color: #7A1020; }
+  .title { flex: 1; } .title .gu { font-family: 'Noto Sans Gujarati', 'Noto Serif Gujarati', 'Shruti', sans-serif; font-size: 20px; font-weight: bold; color: #7A1020; margin-bottom: 2px; }
+  .title h1 { margin: 0; font-size: 26px; line-height: 1.15; color: #7A1020; }
   .title p { margin: 4px 0 0; color: #787878; font-size: 13px; }
   .contact { text-align: right; color: #787878; font-size: 12px; line-height: 1.5; max-width: 260px; }
   .contact b { color: #333; }
@@ -118,13 +120,15 @@ export function pdfPage({
   const name = escapeHtml(info.society_name);
   const phones = phonesOf(info.phone).map(escapeHtml);
   const address = escapeHtml(info.address ?? '');
+  // The Gujarati name above the English one, when App Settings shows it (the phone's web view has Gujarati fonts)
+  const nameGu = info.show_gujarati_name && info.society_name_gu ? `<div class="gu">${escapeHtml(info.society_name_gu)}</div>` : '';
   return `<!doctype html>
 <html><head><meta charset="utf-8" /><style>${STYLE}</style></head>
 <body>
   <div class="band"></div>
   <div class="head">
     ${logo ? `<img src="${logo}" />` : ''}
-    <div class="title"><h1>${twoLines(info.society_name).map(escapeHtml).join('<br />')}</h1><p>${escapeHtml(title)}</p></div>
+    <div class="title">${nameGu}<h1>${twoLines(info.society_name).map(escapeHtml).join('<br />')}</h1><p>${escapeHtml(title)}</p></div>
     ${phones.length || address ? `<div class="contact"><b>Contact</b><br />${phones.join('<br />')}${address ? `<br /><br />${address}` : ''}</div>` : ''}
   </div>
   ${greeting.length ? `<div class="greet">${greeting.map((p) => `<p>${p}</p>`).join('')}</div>` : ''}

@@ -5,6 +5,22 @@ const adminController = {
         return adminModule.login(request, res);
     },
 
+    async getAds(request, res) {
+        return adminModule.getAds(request, res);
+    },
+
+    async saveAd(request, res) {
+        return adminModule.saveAd(request, res);
+    },
+
+    async setAdStatus(request, res) {
+        return adminModule.setAdStatus(request, res);
+    },
+
+    async deleteAd(request, res) {
+        return adminModule.deleteAd(request, res);
+    },
+
     async getDashboard(request, res) {
         return adminModule.getDashboard(request, res);
     },

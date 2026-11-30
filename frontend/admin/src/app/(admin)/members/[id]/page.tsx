@@ -12,7 +12,7 @@ import { exportTable, type ExportFormat } from '@/lib/exporters';
 import { cn, formatDate, formatDateTime, formatINR, formatNumber, fromUtc, recordNo } from '@/lib/utils';
 import { memberMobile, memberName, ROLE_LABEL, signupLabel, statusLabel } from '@/services/adminMembers';
 import { donationsApi, donationStatusLabel, methodLabel } from '@/services/finance';
-import type { MemberDonation } from '@/types';
+import type { FamilyMember, MemberDonation } from '@/types';
 
 const yearsSince = (date: string) => Math.max(0, new Date().getFullYear() - Number(date.slice(0, 4)));
 const DONATION_STATUS: Record<string, string> = { success: 'Verified', pending: 'Pending', failed: 'Rejected', cancelled: 'Rejected' };
@@ -43,6 +43,58 @@ function RecentDonations({ rows }: { rows: MemberDonation[] }) {
               <td className="py-2 pr-3 text-right font-medium">{formatINR(d.amount)}</td>
               <td className="py-2">
                 <StatusBadge status={DONATION_STATUS[d.status] ?? d.status} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+const RELATION: Record<string, string> = {
+  spouse: 'Spouse',
+  son: 'Son',
+  daughter: 'Daughter',
+  father: 'Father',
+  mother: 'Mother',
+  brother: 'Brother',
+  sister: 'Sister',
+  grandparent: 'Grandparent',
+  grandchild: 'Grandchild',
+  other: 'Other',
+};
+
+/** The family the member added in the app (My Family), with the app invitation they sent */
+function FamilyMembers({ rows }: { rows: FamilyMember[] }) {
+  if (!rows.length) return <EmptyState message="No family members added in the app yet." />;
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-sm">
+        <thead className="text-xs text-muted-foreground">
+          <tr>
+            <th className="py-2 pr-3">Name</th>
+            <th className="py-2 pr-3">Relation</th>
+            <th className="py-2 pr-3">Date of Birth</th>
+            <th className="py-2 pr-3">Mobile</th>
+            <th className="py-2">App</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((f) => (
+            <tr key={f.id} className="border-t border-border">
+              <td className="py-2 pr-3 font-medium">{f.name}</td>
+              <td className="py-2 pr-3">{RELATION[f.relation] ?? f.relation}</td>
+              <td className="whitespace-nowrap py-2 pr-3">{f.date_of_birth ? formatDate(f.date_of_birth) : '—'}</td>
+              <td className="whitespace-nowrap py-2 pr-3">{f.mobile_number ? `${f.country_code ?? ''} ${f.mobile_number}`.trim() : '—'}</td>
+              <td className="py-2">
+                {f.on_app ? (
+                  <StatusBadge status="Active" />
+                ) : f.invited_at ? (
+                  <span className="text-xs text-muted-foreground">Invited {formatDate(fromUtc(f.invited_at))}</span>
+                ) : (
+                  <span className="text-xs text-muted-foreground">Not invited</span>
+                )}
               </td>
             </tr>
           ))}
@@ -120,7 +172,7 @@ export default function MemberDetailsPage() {
   if (isError) return <ErrorState message={error?.message || 'Member not found or could not be loaded.'} onRetry={() => refetch()} />;
   if (isLoading || !data) return <MemberDetailsSkeleton />;
 
-  const { member, donations } = data;
+  const { member, donations, family_members: family = [] } = data;
   const name = memberName(member);
   const isSuperAdmin = member.role === 'super_admin';
   const active = member.status === 'active';
@@ -249,6 +301,11 @@ export default function MemberDetailsPage() {
           >
             <p className="mb-2 text-xs text-muted-foreground">Latest donations (Export downloads the full history)</p>
             <RecentDonations rows={donations.recent} />
+          </Card>
+
+          <Card title={`Family Members (${family.length})`}>
+            <p className="mb-2 text-xs text-muted-foreground">Added by the member in the app (Profile → My Family). Active = already uses the app</p>
+            <FamilyMembers rows={family} />
           </Card>
         </div>
       </div>

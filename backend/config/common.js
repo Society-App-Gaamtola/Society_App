@@ -139,8 +139,14 @@ const common = {
 
     // The society on every email (config/mail.js, the receipt design): App Settings' name, phone, address and logo link
     async mailSociety() {
-        const { society_name, phone, address, logo_url } = await common.getSettings();
-        return { name: society_name, phone, address, logo_url: common.mediaUrl(logo_url) };
+        const { society_name, society_name_gu, show_gujarati_name, phone, address, logo_url } = await common.getSettings();
+        return {
+            name: society_name,
+            name_gu: show_gujarati_name && society_name_gu ? society_name_gu : null,
+            phone,
+            address,
+            logo_url: common.mediaUrl(logo_url),
+        };
     },
 
     // Saves the settings sent (only keys of DEFAULT_SETTINGS) and clears the cache
@@ -402,9 +408,90 @@ const common = {
                 toEveryone ? [result.insertId] : [result.insertId, receiver_ids],
             );
 
-            // 3. FCM push will be added here later, so every caller gets it automatically
+            // 3. Push to the receivers' phones. Not awaited: the request never waits for Expo
+            common.sendPush(result.insertId);
         } catch (error) {
             console.error("sendNotification failed: ", error);
+        }
+    },
+
+    // Push for one notification (called by sendNotification): to every logged-in phone of its receivers that sent an
+    // Expo push token (PUT /auth/device-token), in each user's language (system notify_* titles from the language
+    // files, an event / notice title from content_translations). Expo passes it on to FCM (Android) / APNs (iOS).
+    // The receivers' notification_recipients rows are marked sent / failed / no_device. Never throws
+    async sendPush(notification_id) {
+        try {
+            const [rows] = await db.query(
+                `SELECT r.id AS recipient_id, d.fcm_token, u.preferred_language AS lang, n.title, n.body, n.type,
+                    n.ref_type, n.ref_id, n.priority, tt.value AS title_translated
+                 FROM notification_recipients r
+                 JOIN notifications n ON n.id = r.notification_id
+                 JOIN users u ON u.id = r.user_id
+                 JOIN user_devices d ON d.user_id = r.user_id AND d.status = 'active' AND d.is_active = 1 AND d.is_deleted = 0
+                    AND d.fcm_token LIKE ?
+                 LEFT JOIN content_translations tt ON tt.entity_type = n.ref_type AND tt.entity_id = n.ref_id
+                    AND tt.lang = u.preferred_language AND tt.field = 'title'
+                 WHERE r.notification_id = ?`,
+                [`${constant.EXPO_PUSH_TOKEN_PREFIX}%`, notification_id],
+            );
+
+            const messages = rows.map((r) => ({
+                to: r.fcm_token,
+                title: common.translate(r.lang, r.title, r.title_translated || r.title),
+                body: String(r.body ?? "").slice(0, constant.NOTIFICATION_BODY_MAX_LENGTH),
+                data: { notification_id, type: r.type, ref_type: r.ref_type, ref_id: r.ref_id },
+                sound: "default",
+                channelId: constant.PUSH_CHANNEL_ID,
+                priority: r.priority === constant.NOTIFICATION_PRIORITY.HIGH ? "high" : "default",
+            }));
+
+            const sent = new Set(); // recipient rows with at least one phone reached
+            const failed = new Set();
+            const goneTokens = []; // uninstalled app / logged-out phone: Expo says DeviceNotRegistered
+            for (let i = 0; i < messages.length; i += constant.PUSH_BATCH_SIZE) {
+                const batch = messages.slice(i, i + constant.PUSH_BATCH_SIZE);
+                const batchRows = rows.slice(i, i + constant.PUSH_BATCH_SIZE);
+                let tickets = [];
+                try {
+                    const response = await fetch(constant.EXPO_PUSH_URL, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json", Accept: "application/json" },
+                        body: JSON.stringify(batch),
+                        signal: AbortSignal.timeout(constant.PUSH_TIMEOUT_MS),
+                    });
+                    tickets = (await response.json())?.data ?? [];
+                } catch (error) {
+                    console.error("[sendPush] Expo request failed:", error.message);
+                }
+                batchRows.forEach((r, j) => {
+                    const ticket = tickets[j];
+                    if (ticket?.status === "ok") sent.add(r.recipient_id);
+                    else failed.add(r.recipient_id);
+                    if (ticket?.details?.error === "DeviceNotRegistered") goneTokens.push(r.fcm_token);
+                });
+            }
+
+            const sentIds = [...sent];
+            const failedIds = [...failed].filter((id) => !sent.has(id));
+            if (sentIds.length) {
+                await db.query(
+                    "UPDATE notification_recipients SET delivery_status = 'sent', sent_at = NOW() WHERE id = ANY(?::bigint[])",
+                    [sentIds],
+                );
+            }
+            if (failedIds.length) {
+                await db.query("UPDATE notification_recipients SET delivery_status = 'failed' WHERE id = ANY(?::bigint[])", [failedIds]);
+            }
+            await db.query(
+                `UPDATE notification_recipients SET delivery_status = 'no_device'
+                 WHERE notification_id = ? AND delivery_status = 'pending'`,
+                [notification_id],
+            );
+            if (goneTokens.length) {
+                await db.query("UPDATE user_devices SET fcm_token = NULL WHERE fcm_token = ANY(?::text[])", [goneTokens]);
+            }
+        } catch (error) {
+            console.error("sendPush failed: ", error);
         }
     },
 

@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import { Alert, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import * as ImagePicker from 'expo-image-picker';
+import * as Location from 'expo-location';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { HomeStackParamList } from '../navigation/types';
 import { common } from '../styles/common';
-import { colors, fonts, themedStyles } from '../theme';
+import { colors, fonts, tones, themedStyles } from '../theme';
 import { MAX_UPLOAD_BYTES } from '../config';
 import { getEventCategories, type ApiCategory } from '../api/user';
 import { submitEvent } from '../services/eventSubmit';
@@ -26,15 +27,28 @@ import {
   PermissionGate,
   PickerField,
   TextAreaField,
+  TranslationFields,
   UploadBox,
+  type CopyField,
 } from '../components';
 import DatePickerSheet from '../components/sheets/DatePickerSheet';
 
 type Nav = NativeStackNavigationProp<HomeStackParamList, 'CreateEvent'>;
 type PickerMode = 'date' | 'time';
-type Field = 'title' | 'category' | 'date' | 'endDate' | 'time' | 'venue' | 'organizer' | 'contact' | 'description' | 'image';
+type Field = 'title' | 'category' | 'date' | 'endDate' | 'time' | 'venue' | 'mapLink' | 'organizer' | 'contact' | 'description' | 'image';
 
 const MAX_DESCRIPTION = 500;
+
+/** The Gujarati / Hindi copies typed with the event */
+const COPY_FIELDS: CopyField[] = [
+  { key: 'title', label: 'Event Title', maxLength: 256 },
+  { key: 'description', label: 'Event Description', multiline: true, maxLength: MAX_DESCRIPTION },
+  { key: 'venue_name', label: 'Venue', maxLength: 256 },
+  { key: 'venue_address', label: 'Venue Address', maxLength: 512 },
+];
+const isLink = (text: string) => /^https?:\/\/\S+\.\S+/.test(text);
+/** "22.30734, 73.18121" (the pin, as shown under the button) */
+const pinText = (lat: number, lng: number) => `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
 /** "18:30" → a Date today at that time (for the time picker) */
@@ -74,6 +88,14 @@ function CreateEventForm() {
   const [contact, setContact] = useState(start?.contact ?? '');
   const [description, setDescription] = useState(start?.description ?? '');
   const [imageUri, setImageUri] = useState<string | null>(start?.imageUri ?? null);
+  // Where the event is: the address, a Google Maps link and / or the pin from the phone's location (shared with it)
+  const [venueAddress, setVenueAddress] = useState(start?.venueAddress ?? '');
+  const [mapLink, setMapLink] = useState(start?.mapLink ?? '');
+  const [pin, setPin] = useState<{ latitude: number; longitude: number } | null>(
+    start?.latitude != null && start?.longitude != null ? { latitude: start.latitude, longitude: start.longitude } : null,
+  );
+  const [locating, setLocating] = useState(false);
+  const [copies, setCopies] = useState(start?.translations ?? {});
   const [saving, setSaving] = useState(false);
 
   // The society's event categories (App Settings), named in the app's language
@@ -120,6 +142,24 @@ function CreateEventForm() {
     setImageUri(asset.uri);
   };
 
+  // "Use my current location": the phone's GPS position becomes the event's pin (for an executive at the venue)
+  const useCurrentLocation = async () => {
+    setLocating(true);
+    try {
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert(t('Location permission needed'), t('Allow location access to pin the venue, or paste a Google Maps link instead.'));
+        return;
+      }
+      const { coords } = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      setPin({ latitude: Number(coords.latitude.toFixed(6)), longitude: Number(coords.longitude.toFixed(6)) });
+    } catch {
+      Alert.alert(t('Could not get your location'), t('Turn on location (GPS) and try again, or paste a Google Maps link.'));
+    } finally {
+      setLocating(false);
+    }
+  };
+
   const buildDraft = (): EventDraft => ({
     title: title.trim(),
     categoryId: category?.id ?? 0,
@@ -133,6 +173,11 @@ function CreateEventForm() {
     description: description.trim(),
     imageUri: imageUri ?? undefined,
     planId: editId ? undefined : start?.planId,
+    venueAddress: venueAddress.trim(),
+    mapLink: mapLink.trim(),
+    latitude: pin?.latitude ?? null,
+    longitude: pin?.longitude ?? null,
+    translations: copies,
   });
 
   const validate = () => {
@@ -143,6 +188,7 @@ function CreateEventForm() {
     if (date && endDate && startOfDay(endDate) < startOfDay(date)) next.endDate = 'End date must be after the start date.';
     if (!time) next.time = 'Select a time.';
     if (!venue.trim()) next.venue = 'Please enter the venue.';
+    if (mapLink.trim() && !isLink(mapLink.trim())) next.mapLink = 'Paste the full Google Maps link (https://…).';
     if (!organizer.trim()) next.organizer = 'Please enter the organizer.';
     if (!contact.trim()) next.contact = 'Please enter a contact number.';
     else if (digitsOnly(contact).length < 10) next.contact = 'Enter a valid contact number.';
@@ -159,6 +205,7 @@ function CreateEventForm() {
     if (!date) next.date = 'Select a date.';
     if (!time) next.time = 'Select a time.';
     if (!venue.trim()) next.venue = 'Please enter the venue.';
+    if (mapLink.trim() && !isLink(mapLink.trim())) next.mapLink = 'Paste the full Google Maps link (https://…).';
     setErrors(next);
     if (Object.keys(next).length) {
       showToast(t('Add the title, category, date, time and venue to save a draft'));
@@ -296,6 +343,37 @@ function CreateEventForm() {
             />
           </FormField>
 
+          <FormField label="Venue Address" required={false}>
+            <InputField icon="map-outline" placeholder="Street, area, city" value={venueAddress} onChangeText={setVenueAddress} maxLength={512} />
+          </FormField>
+
+          <FormField label="Location on Map" required={false} error={errors.mapLink}>
+            <InputField
+              icon="link-outline"
+              placeholder="Paste a Google Maps link (optional)"
+              autoCapitalize="none"
+              keyboardType="url"
+              value={mapLink}
+              {...fieldProps('mapLink', setMapLink)}
+            />
+          </FormField>
+          <View style={styles.pinRow}>
+            <Pressable style={styles.pinButton} onPress={useCurrentLocation} disabled={locating} accessibilityRole="button">
+              <Ionicons name={locating ? 'hourglass-outline' : 'navigate-outline'} size={16} color={colors.primary} />
+              <Text style={styles.pinButtonText}>{t(locating ? 'Finding your location…' : pin ? 'Update pin to my location' : 'Use my current location')}</Text>
+            </Pressable>
+            {pin ? (
+              <View style={styles.pinInfo}>
+                <Ionicons name="location" size={14} color={tones.success.text} />
+                <Text style={styles.pinText}>{pinText(pin.latitude, pin.longitude)}</Text>
+                <Pressable onPress={() => setPin(null)} hitSlop={8} accessibilityLabel={t('Remove pin')}>
+                  <Ionicons name="close-circle" size={18} color={colors.mutedIcon} />
+                </Pressable>
+              </View>
+            ) : null}
+          </View>
+          <Text style={styles.pinHint}>{t('Shared with the event on WhatsApp so members can open the exact place in Google Maps.')}</Text>
+
           <FormField label="Organizer" error={errors.organizer}>
             <InputField
               icon="person-outline"
@@ -338,6 +416,8 @@ function CreateEventForm() {
               <UploadBox title="Tap to upload event banner" hint="JPG, PNG up to 5 MB" error={!!errors.image} onPress={pickImage} />
             )}
           </FormField>
+
+          <TranslationFields fields={COPY_FIELDS} value={copies} onChange={setCopies} />
         </ScrollView>
 
         <FormActionBar onSaveDraft={onSaveDraft} primaryTitle="Next →" onPrimary={onNext} busy={saving} />
@@ -380,6 +460,22 @@ const styles = themedStyles(() => ({
   chipTextActive: { color: colors.white },
 
   addEnd: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: -6, marginBottom: 14 },
+  pinRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: -6 },
+  pinButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 36,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    backgroundColor: colors.card,
+  },
+  pinButtonText: { fontFamily: fonts.medium, fontSize: 12, color: colors.primary },
+  pinInfo: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  pinText: { fontFamily: fonts.medium, fontSize: 12, color: colors.textDark },
+  pinHint: { fontFamily: fonts.regular, fontSize: 11, lineHeight: 16, color: colors.textMuted, marginTop: 6, marginBottom: 16 },
   addEndText: { fontFamily: fonts.medium, fontSize: 12, color: colors.primary },
   removeEnd: {
     width: 50,

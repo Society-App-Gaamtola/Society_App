@@ -4,6 +4,7 @@ import constant from "../../../config/constant.js";
 import common from "../../../config/common.js";
 import middleware from "../../../middleware/middleware.js";
 import userModule from "./userModule.js";
+import { saveTranslations } from "../../../config/translator.js";
 
 // Creating, editing, deleting and approving events / notices, and gallery moderation (routes: /api/v1/executive).
 // Who may call each API is checked in executiveRoute.js (middleware.allowedRoles) before this runs.
@@ -122,6 +123,8 @@ const saveEvent = async (request, res, existingId = null) => {
                 [eventId, images],
             );
         }
+        // The Gujarati / Hindi copies typed with it (content_translations)
+        await saveTranslations(tx, "event", eventId, body.translations);
         return eventId;
     });
 
@@ -133,7 +136,7 @@ const saveEvent = async (request, res, existingId = null) => {
 
 // Saves the notice and (for audience "selected") its recipient list together. Recipients that aren't active
 // users are skipped; none left → NOTICE_NO_RECIPIENTS and nothing is saved
-const saveNoticeRows = (data, recipientIds, existingId, user_id) => db.transaction(async (tx) => {
+const saveNoticeRows = (data, recipientIds, existingId, user_id, translations) => db.transaction(async (tx) => {
     let id = existingId;
     if (existingId) {
         await query.updateQuery("notices", data, "id = ?", [existingId], tx);
@@ -154,11 +157,13 @@ const saveNoticeRows = (data, recipientIds, existingId, user_id) => db.transacti
             throw Object.assign(new Error("No valid notice recipients"), { code: "NOTICE_NO_RECIPIENTS" });
         }
     }
+    // The Gujarati / Hindi copies typed with it (content_translations)
+    await saveTranslations(tx, "notice", id, translations);
     return id;
 });
 
 const saveNotice = async (request, res, existingId = null) => {
-    const { title, body, tag, event_id, audience, recipient_ids, action, publish_at, email_members } = request.body;
+    const { title, body, tag, event_id, audience, recipient_ids, action, publish_at, email_members, translations } = request.body;
     // The category must be one of App Settings' notice_tags; none sent = the first one
     const { notice_tags } = await common.getSettings();
     const noticeTag = tag ?? notice_tags[0];
@@ -177,7 +182,7 @@ const saveNotice = async (request, res, existingId = null) => {
         published_at: publishing ? (publish_at ?? new Date()) : null,
     };
 
-    const id = await saveNoticeRows(data, recipient_ids ?? [], existingId, request.loginUser.id);
+    const id = await saveNoticeRows(data, recipient_ids ?? [], existingId, request.loginUser.id, translations);
     common.notifyNewContent(); // a notice published now is announced now (a scheduled one by the cron)
     const msgKey = !publishing ? "rest_notice_draft_saved" : publish_at ? "rest_notice_scheduled" : "rest_notice_published";
     return middleware.sendSuccess(res, msgKey, { notice: await userModule.fullNotice(id) });

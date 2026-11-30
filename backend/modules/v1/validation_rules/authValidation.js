@@ -100,7 +100,13 @@ const changePasswordSchema = Joi.object({
     .messages({ "any.only": "confirm_password must match new_password" }),
 });
 
+// The phone's Expo push token, sent after login and whenever it changes (null = push switched off on this phone)
+const deviceTokenSchema = Joi.object({
+  device_token: Joi.string().trim().max(512).allow(null, "").required(),
+});
+
 export default {
+  deviceTokenSchema,
   signupSchema,
   loginSchema,
   sendOtpSchema,

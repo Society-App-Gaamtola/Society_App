@@ -32,6 +32,8 @@ export type SharedStackParams = {
   NotificationDetails: { notification: AppNotification };
   MyDonations: undefined;
   MemberDirectory: undefined;
+  /** My Family (RFP 5A): family members and their app invitations */
+  Family: undefined;
   /** `event` is the copy the list already has, shown at once; the screen then loads the full event from the API. */
   EventDetails: { eventId: string; event?: SocietyEvent };
 };

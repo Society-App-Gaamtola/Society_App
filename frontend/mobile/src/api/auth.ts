@@ -85,3 +85,6 @@ export const changePassword = (fields: { old_password: string; new_password: str
   request('PUT', '/auth/change-password', { body: fields });
 
 export const logout = () => request('DELETE', '/auth/logout');
+
+/** This phone's Expo push token for the logged-in session (null turns push off for this phone) */
+export const saveDeviceToken = (device_token: string | null) => request('PUT', '/auth/device-token', { body: { device_token } });

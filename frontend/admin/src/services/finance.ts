@@ -41,7 +41,16 @@ export const EXPENSE_STATUS_OPTIONS = [
 ];
 
 /** Cards above the Donations / Expenses lists, for the same filters */
-export type MoneySummary = { count: number; verified_total: number; highest: number; average: number };
+export type MoneySummary = {
+  count: number;
+  verified_total: number;
+  highest: number;
+  average: number;
+  /** Expenses only: verified donations in the same dates, and the all-time balance */
+  income?: number;
+  balance?: number;
+  categories?: { category: string; amount: number }[];
+};
 
 // ---------- Donations ----------
 
@@ -272,6 +281,10 @@ export type AppSettings = {
   address: string;
   /** The society's Google Maps link: the default location in shared events without a pin / map link */
   map_link: string;
+  /** The app's download link (Play Store), sent with Share App and the family invitations */
+  app_share_link: string;
+  /** The Gujarati / Hindi names typed for the categories (event: by code; the others by the name itself) */
+  category_translations: CategoryTranslations;
   logo_url: string | null;
   show_gujarati_name: boolean;
   executive_min_donation: number;
@@ -301,12 +314,20 @@ export const SOCIAL_NETWORKS = [
 ] as const;
 export type SocialLinks = Record<(typeof SOCIAL_NETWORKS)[number]['key'], string>;
 export type UpiDetails = { payee_name: string; upi_id: string; qr_image_url: string | null; display_note: string | null };
+/** A category's name in Gujarati / Hindi ("" = none: the app shows its built-in or the English name) */
+export type NameCopy = { gu: string; hi: string };
+export type CategoryKind = 'event' | 'notice' | 'donation' | 'expense';
+export type CategoryTranslations = Partial<Record<CategoryKind, Record<string, NameCopy>>>;
+
 export type SettingsData = {
   settings: AppSettings;
-  event_categories: { id: number; code: string; name: string; color: string }[];
+  event_categories: { id: number; code: string; name: string; color: string; gu: string; hi: string }[];
   upi: UpiDetails | null;
 };
-export type SettingsChanges = Partial<AppSettings> & { event_categories?: { id?: number; name: string }[]; upi?: UpiDetails | null };
+export type SettingsChanges = Partial<AppSettings> & {
+  event_categories?: { id?: number; name: string; gu?: string; hi?: string }[];
+  upi?: UpiDetails | null;
+};
 
 export const settingsApi = {
   get: async () => (await api<SettingsData>('GET', '/admin/settings')).data,

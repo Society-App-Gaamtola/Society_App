@@ -479,6 +479,28 @@ const authModule = {
     },
 
     // Logout: remove the token from this device only. Other devices stay logged in
+    // PUT /auth/device-token: this phone's Expo push token, for the session this token belongs to. Sent after login
+    // and whenever the token changes; null / "" turns push off for this phone. A token can belong to one session
+    // only (the same phone used by another account loses it there)
+    async saveDeviceToken(request, res) {
+        try {
+            const fcm_token = request.body.device_token || null;
+            const tokenHash = common.hashToken(middleware.getBearerToken(request));
+            if (fcm_token) {
+                await query.updateQuery("user_devices", { fcm_token: null }, "fcm_token = ? AND refresh_token_hash <> ?", [fcm_token, tokenHash]);
+            }
+            await query.updateQuery(
+                "user_devices",
+                { fcm_token, fcm_token_updated_at: new Date() },
+                "refresh_token_hash = ? AND status = 'active'",
+                [tokenHash],
+            );
+            return middleware.sendSuccess(res, fcm_token ? "rest_device_token_saved" : "rest_keywords_success");
+        } catch (error) {
+            return middleware.sendServerError(res, "saveDeviceToken", error);
+        }
+    },
+
     async logout(request, res) {
         try {
             const token = middleware.getBearerToken(request);

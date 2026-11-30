@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "135737851592",
+    "project_id": "gaamtodasociety",
+    "storage_bucket": "gaamtodasociety.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:135737851592:android:676428936154e7fa576ffd",
+        "android_client_info": {
+          "package_name": "com.gaamtoda.society"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBWYXBKraE7yiwZFDisfvkF8Ae2yWUFtp0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

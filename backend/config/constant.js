@@ -38,6 +38,8 @@ export default {
         notice: { table: "notices", fields: ["title", "body"] },
     },
     TRANSLATION_LANGUAGES: ["gu", "hi"], // every app language except the stored one (DEFAULT_LANGUAGE)
+    // The kinds of category whose names can be typed in Gujarati / Hindi (DEFAULT_SETTINGS.category_translations)
+    CATEGORY_KINDS: ["event", "notice", "donation", "expense"],
 
     // Saved in declaration_acceptances when a user accepts the terms on the Profile & Address screen
     DECLARATION_VERSION: "1.0",
@@ -166,6 +168,7 @@ export default {
         proof: "proofs/user_{user}", // payment proof for the Executive Request (image or PDF)
         finance: "finance/{yyyy}/{mm}", // donation proofs and expense bills uploaded in the panel
         branding: "branding", // the society logo, UPI QR code
+        ad: "ads/{yyyy}/{mm}", // Ads Campaigns banners (panel)
     },
     MEDIA_STATUS: { PENDING: "pending", APPROVED: "approved", REJECTED: "rejected" },
     // Photos from these roles are published straight away; members' photos wait for approval
@@ -291,8 +294,15 @@ export default {
         ],
         // Notice categories (notices.tag), lowercase. important / general / event have their own look in the app
         notice_tags: ["important", "general", "event"],
+        // The Gujarati / Hindi names of the categories the admin types (App Settings → Categories), per kind:
+        // event (by event_categories.code), notice (by tag), donation (by purpose), expense (by category):
+        //   { event: { garba_night: { gu: "…", hi: "…" } }, donation: { "Mandap Seva": { gu: "…" } }, … }
+        // A name without a copy shows the language files' name (built-in ones), else as typed
+        category_translations: { event: {}, notice: {}, donation: {}, expense: {} },
         // Society pages, opened from the app (App Settings → Social Networking). Empty = not shown
         social_links: { facebook: "", instagram: "", x: "", youtube: "" },
+        // The app's download link (Play Store), sent when a member shares the app or invites a family member
+        app_share_link: "https://play.google.com/store/apps/details?id=com.gaamtoda.society",
         // Set by GET /admin/backup (not editable through PUT /admin/settings)
         last_backup_at: null,
     },
@@ -307,7 +317,20 @@ export default {
     // These roles see every member's mobile and email; others only what members chose to show
     CONTACT_VISIBLE_ROLES: ["super_admin", "executive"],
 
-    // ---------- Notifications (in-app list; push via FCM comes later) ----------
+    // ---------- Family members (RFP 5A: the app's Profile → My Family) ----------
+    FAMILY_RELATIONS: ["spouse", "son", "daughter", "father", "mother", "brother", "sister", "grandparent", "grandchild", "other"],
+    FAMILY_MAX_MEMBERS: 20,
+    FAMILY_NAME_MAX_LENGTH: 128,
+
+    // ---------- Ads Campaigns (panel → Ads Campaigns; a banner on the app's Home screen) ----------
+    AD_STATUS: { ACTIVE: "active", PAUSED: "paused" },
+    // Live ads sent to the app's Home banner (status active, today between start_date and end_date), by sort_order
+    AD_HOME_LIMIT: 5,
+    AD_TITLE_MAX_LENGTH: 128,
+    AD_LINK_MAX_LENGTH: 512,
+    AD_SORT_FIELDS: ["start", "end", "views", "clicks"],
+
+    // ---------- Notifications (in-app list + push through Expo's push service) ----------
     NOTIFICATION_TYPE: { EVENT: "event", NOTICE: "notice", DONATION: "donation", GENERAL: "general" },
     NOTIFICATION_PRIORITY: { NORMAL: "normal", HIGH: "high" },
     // receiver_ids value for common.sendNotification: every active member who finished sign-up
@@ -316,6 +339,13 @@ export default {
     // The app's Settings → Notifications switches: notification type → user_profiles column. A type not listed
     // (general: role changes, admin alerts) is always delivered
     NOTIFICATION_PREF_COLUMNS: { event: "notify_events", notice: "notify_notices", donation: "notify_payments" },
+    // Push: the app sends its Expo push token (user_devices.fcm_token); common.sendNotification sends every
+    // notification to the receivers' logged-in phones through Expo, which passes it to FCM (Android) / APNs (iOS)
+    EXPO_PUSH_URL: "https://exp.host/--/api/v2/push/send",
+    EXPO_PUSH_TOKEN_PREFIX: "ExponentPushToken[",
+    PUSH_BATCH_SIZE: 100, // messages per request (Expo's limit)
+    PUSH_TIMEOUT_MS: 10000,
+    PUSH_CHANNEL_ID: "default", // the Android channel the app creates (services/push.ts)
 
     // ---------- Cron jobs (node-cron syntax) ----------
     // Every day at midnight

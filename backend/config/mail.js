@@ -36,6 +36,8 @@ const boxRow = ([label, value], i) => `
 // The whole email. greeting / intro / note / thanks are plain text; mainHtml is the mail's own part (already HTML)
 const mailLayout = ({ society = {}, title, preheader = "", greeting = "", intro = "", box = [], mainHtml = "", note, thanks }) => {
   const name = String(society.name || process.env.APP_NAME || "Society");
+  // The Gujarati name above the English one, when App Settings shows it
+  const nameGu = society.name_gu ? `<div style="font-size:18px;line-height:1.3;font-weight:700;color:#7A1020;">${escapeHtml(society.name_gu)}</div>` : "";
   const phones = phonesOf(society.phone).map(escapeHtml);
   const address = escapeHtml(society.address || "");
   const logo = /^https:\/\//.test(society.logo_url || "") ? society.logo_url : null;
@@ -67,6 +69,7 @@ const mailLayout = ({ society = {}, title, preheader = "", greeting = "", intro 
                 <tr>
                   ${logo ? `<td width="84" valign="middle" style="padding-right:14px;"><img src="${escapeHtml(logo)}" width="84" height="84" alt="" style="display:block;width:84px;height:84px;border:0;" /></td>` : ""}
                   <td valign="middle" style="${FONT}">
+                    ${nameGu}
                     <div style="font-size:24px;line-height:1.15;font-weight:700;color:#7A1020;">${twoLines(name).map(escapeHtml).join("<br />")}</div>
                     <div style="padding-top:4px;font-size:13px;color:${GREY};">${escapeHtml(title)}</div>
                   </td>

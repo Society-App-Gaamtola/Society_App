@@ -36,6 +36,17 @@ export async function setAppLanguage(lang: Language) {
 type Vars = Record<string, string | number>;
 
 /**
+ * Names typed in App Settings with their Gujarati / Hindi copies (category_translations from GET /user/app-info:
+ * notice categories, donation purposes, expense categories). Keyed by the English name, like `translations`, and
+ * used first, so a society's own category shows in the user's language wherever t() is used
+ */
+let typedNames: Record<string, { gu?: string; hi?: string }> = {};
+export function setTypedNames(names: Record<string, { gu?: string; hi?: string }>) {
+  typedNames = names;
+  listeners.forEach((listener) => listener());
+}
+
+/**
  * The app's text in the current language. The key is the English text itself:
  *   t('Upload Photos / Videos')               → "ફોટા / વિડિઓ અપલોડ કરો" in Gujarati
  *   t('Uploading {done} of {total}', { done: 1, total: 3 })
@@ -43,8 +54,8 @@ type Vars = Record<string, string | number>;
  * Backend messages and category names already arrive translated (the app sends Accept-Language).
  */
 export function t(text: string, vars?: Vars): string {
-  const entry = currentLanguage === 'en' ? undefined : translations[text];
-  let out = entry?.[currentLanguage as 'gu' | 'hi'] ?? text;
+  const lang = currentLanguage as 'gu' | 'hi';
+  let out = currentLanguage === 'en' ? text : typedNames[text]?.[lang] || translations[text]?.[lang] || text;
   if (vars) {
     for (const [key, value] of Object.entries(vars)) out = out.split(`{${key}}`).join(String(value));
   }

@@ -12,6 +12,7 @@ import { getHome, toNotice, toSocietyEvent } from '../api/user';
 import type { Notice, SocietyEvent } from '../types';
 import { Ionicons, MaterialCommunityIcons, type IoniconName } from '../icons';
 import { AppHeader, EmptyState, EventListCard, FeaturedCarousel, IconCircle, SectionHeader, StatusBadge } from '../components';
+import AdBanner from '../components/home/AdBanner';
 import { useLanguage, useT } from '../i18n';
 
 type Nav = CompositeNavigationProp<
@@ -32,12 +33,15 @@ export default function HomeScreen() {
   const [home, setHome] = useState<Home | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  // Reloads the sponsor banner with the page (each load counts the ads' views)
+  const [adKey, setAdKey] = useState(0);
   // Read inside openEvent, so the carousel's memoised slides don't re-render on every reload
   const homeRef = useRef<Home | null>(null);
   // Reloaded in the new language when the user switches it (category names, dates and server messages)
   const language = useLanguage();
 
   const load = useCallback(async () => {
+    setAdKey((k) => k + 1);
     try {
       const { data } = await getHome();
       const next = {
@@ -101,6 +105,9 @@ export default function HomeScreen() {
         {home && home.hero.length > 0 ? (
           <FeaturedCarousel items={home.hero} onOpen={openEvent} horizontalPadding={H_PADDING} />
         ) : null}
+
+        {/* Sponsor banners (panel → Ads Campaigns); nothing shows when none runs today */}
+        <AdBanner horizontalPadding={H_PADDING} reloadKey={adKey} />
 
         <View style={styles.shortcuts}>
           {shortcuts.map((s) => (

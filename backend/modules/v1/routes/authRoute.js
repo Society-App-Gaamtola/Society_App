@@ -14,6 +14,7 @@ const {
   editProfileSchema,
   verifyEmailChangeSchema,
   changePasswordSchema,
+  deviceTokenSchema,
 } = schemas;
 
 const authRoutes = express.Router();
@@ -57,6 +58,9 @@ authRoutes.put(
 );
 
 authRoutes.post("/verify-email-change", anyRole, middleware.validateJoi(verifyEmailChangeSchema), authController.verifyEmailChange);
+
+// This phone's Expo push token (null turns push off for this phone), saved on the session of the token sent
+authRoutes.put("/device-token", anyRole, middleware.validateJoi(deviceTokenSchema), authController.saveDeviceToken);
 
 // Logs out every other device of this user (this one stays logged in)
 authRoutes.put("/change-password", anyRole, middleware.validateJoi(changePasswordSchema), authController.changePassword);

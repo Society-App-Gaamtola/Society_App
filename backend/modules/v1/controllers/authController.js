@@ -41,6 +41,10 @@ const authController = {
     async logout(request, res) {
         return authModule.logout(request, res);
     },
+
+    async saveDeviceToken(request, res) {
+        return authModule.saveDeviceToken(request, res);
+    },
 };
 
 export default authController;

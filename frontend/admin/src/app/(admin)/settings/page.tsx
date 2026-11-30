@@ -11,10 +11,19 @@ import { useUrlState } from '@/hooks/useUrlState';
 import { cn, formatDateTime, fromUtc } from '@/lib/utils';
 import { uploadBrandingImage } from '@/services/cloudinary';
 import { noticeTagLabel } from '@/services/adminEvents';
-import { SOCIAL_NETWORKS, type AppSettings, type SettingsChanges, type SettingsData, type SocialLinks, type UpiDetails } from '@/services/finance';
+import {
+  SOCIAL_NETWORKS,
+  type AppSettings,
+  type CategoryKind,
+  type NameCopy,
+  type SettingsChanges,
+  type SettingsData,
+  type SocialLinks,
+  type UpiDetails,
+} from '@/services/finance';
 
 type BoolKey = { [K in keyof AppSettings]: AppSettings[K] extends boolean ? K : never }[keyof AppSettings];
-type Category = { id?: number; name: string };
+type Category = { id?: number; name: string; gu?: string; hi?: string };
 type Draft = { settings: AppSettings; categories: Category[]; upi: UpiDetails | null };
 
 const SECTIONS: { value: string; label: string; icon: LucideIcon }[] = [
@@ -33,13 +42,22 @@ const SECTIONS: { value: string; label: string; icon: LucideIcon }[] = [
 ];
 const EMPTY_UPI: UpiDetails = { payee_name: '', upi_id: '', qr_image_url: null, display_note: '' };
 
-const toDraft = (d: SettingsData): Draft => ({ settings: d.settings, categories: d.event_categories.map(({ id, name }) => ({ id, name })), upi: d.upi });
+const toDraft = (d: SettingsData): Draft => ({
+  settings: { ...d.settings, category_translations: d.settings.category_translations ?? {} },
+  categories: d.event_categories.map(({ id, name, gu, hi }) => ({ id, name, gu: gu ?? '', hi: hi ?? '' })),
+  upi: d.upi,
+});
 
 /** Only what changed goes to PUT /admin/settings */
 function changesOf(before: Draft, after: Draft): SettingsChanges {
   const changes: SettingsChanges = {};
   for (const key of Object.keys(after.settings) as (keyof AppSettings)[]) {
     if (JSON.stringify(after.settings[key]) !== JSON.stringify(before.settings[key])) (changes as Record<string, unknown>)[key] = after.settings[key];
+  }
+  // Event categories' names go with event_categories (gu / hi on each item), not in this map
+  if (changes.category_translations) {
+    const { event: _event, ...rest } = changes.category_translations;
+    changes.category_translations = rest;
   }
   if (JSON.stringify(after.categories) !== JSON.stringify(before.categories)) changes.event_categories = after.categories;
   if (JSON.stringify(after.upi) !== JSON.stringify(before.upi)) changes.upi = after.upi;
@@ -54,6 +72,49 @@ function ToggleRow({ draft, field, label, hint, onChange }: { draft: AppSettings
         {label}
         {hint ? <span className="block text-xs text-muted-foreground">{hint}</span> : null}
       </span>
+    </div>
+  );
+}
+
+/**
+ * Each category's name in Gujarati and Hindi, typed by the admin. The app shows it to members who use that language;
+ * left empty, the app shows its own translation of the built-in categories, else the English name
+ */
+function NameCopies({ items, copies, onChange }: { items: { key: string; label: string }[]; copies: Record<string, NameCopy>; onChange: (key: string, copy: NameCopy) => void }) {
+  if (!items.length) return null;
+  return (
+    <div className="mt-6">
+      <h3 className="text-sm font-bold">Names in Gujarati and Hindi</h3>
+      <p className="mb-3 text-xs text-muted-foreground">
+        Shown in the app to members who use Gujarati or Hindi. Leave empty to use the app&apos;s own translation (built-in categories) or the English name.
+      </p>
+      <div className="overflow-x-auto rounded-lg border border-border">
+        <table className="w-full text-left text-sm">
+          <thead className="bg-[#FBF5EC] text-xs text-muted-foreground">
+            <tr>
+              <th className="px-3 py-2">English</th>
+              <th className="px-3 py-2">ગુજરાતી</th>
+              <th className="px-3 py-2">हिन्दी</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map(({ key, label }) => {
+              const copy = copies[key] ?? { gu: '', hi: '' };
+              return (
+                <tr key={key} className="border-t border-border">
+                  <td className="whitespace-nowrap px-3 py-2 font-medium">{label}</td>
+                  <td className="px-3 py-1.5">
+                    <Input className="font-gujarati" value={copy.gu} maxLength={64} aria-label={`${label} in Gujarati`} onChange={(e) => onChange(key, { ...copy, gu: e.target.value })} />
+                  </td>
+                  <td className="px-3 py-1.5">
+                    <Input value={copy.hi} maxLength={64} aria-label={`${label} in Hindi`} onChange={(e) => onChange(key, { ...copy, hi: e.target.value })} />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -163,7 +224,8 @@ export default function SettingsPage() {
     SOCIAL_NETWORKS.map(({ key }) => [key, socialLinks[key] && !/^https?:\/\/\S+\.\S+/.test(socialLinks[key].trim()) ? 'Enter the full link, starting with https://' : '']),
   ) as Record<keyof SocialLinks, string>;
   const mapLinkError = s.map_link && !/^https?:\/\/\S+\.\S+/.test(s.map_link.trim()) ? 'Enter the full link, starting with https://' : '';
-  const blocked = !!(emailError || nameError || upiError || mapLinkError ||Object.values(socialErrors).some(Boolean));
+  const shareLinkError = s.app_share_link && !/^https:\/\/\S+\.\S+/.test(s.app_share_link.trim()) ? 'Enter the full link, starting with https://' : '';
+  const blocked = !!(emailError || nameError || upiError || mapLinkError || shareLinkError ||Object.values(socialErrors).some(Boolean));
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -171,11 +233,17 @@ export default function SettingsPage() {
     save.mutate(changes);
   };
 
-  const listOf = (key: 'donation_purposes' | 'expense_categories', title: string, hint: string) => (
+  // A category's Gujarati / Hindi name (notice / donation / expense: saved in category_translations, by its name)
+  const copiesOf = (kind: CategoryKind) => s.category_translations?.[kind] ?? {};
+  const setCopy = (kind: CategoryKind, key: string, copy: NameCopy) =>
+    set('category_translations', { ...s.category_translations, [kind]: { ...copiesOf(kind), [key]: copy } });
+
+  const listOf = (key: 'donation_purposes' | 'expense_categories', kind: CategoryKind, title: string, hint: string) => (
     <>
       <h2 className="text-lg font-bold">{title}</h2>
       <p className="mb-4 text-sm text-muted-foreground">{hint}</p>
       <ListEditor items={s[key]} onChange={(items) => set(key, items)} />
+      <NameCopies items={s[key].map((name) => ({ key: name, label: name }))} copies={copiesOf(kind)} onChange={(name, copy) => setCopy(kind, name, copy)} />
     </>
   );
 
@@ -226,6 +294,16 @@ export default function SettingsPage() {
                         Shared with every event that has no map pin or map link of its own
                       </span>
                     </Field>
+                    <Field label="App Download Link (Play Store)" error={shareLinkError} className="md:col-span-3">
+                      <Input
+                        value={s.app_share_link ?? ''}
+                        onChange={(e) => set('app_share_link', e.target.value)}
+                        placeholder="https://play.google.com/store/apps/details?id=com.gaamtoda.society"
+                      />
+                      <span className="mt-1 block text-xs text-muted-foreground">
+                        Sent when a member taps Share App or invites a family member (My Family → Send Request)
+                      </span>
+                    </Field>
                   </div>
                   <div>
                     <span className="mb-1 block text-xs font-medium text-muted-foreground">Society Logo</span>
@@ -270,7 +348,14 @@ export default function SettingsPage() {
                 <ListEditor
                   items={draft.categories.map((c) => c.name)}
                   onChange={(names) =>
-                    setDraft((d) => (d ? { ...d, categories: names.map((name) => d.categories.find((c) => c.name === name) ?? { name }) } : d))
+                    setDraft((d) => (d ? { ...d, categories: names.map((name) => d.categories.find((c) => c.name === name) ?? { name, gu: '', hi: '' }) } : d))
+                  }
+                />
+                <NameCopies
+                  items={draft.categories.map((c) => ({ key: c.name, label: c.name }))}
+                  copies={Object.fromEntries(draft.categories.map((c) => [c.name, { gu: c.gu ?? '', hi: c.hi ?? '' }]))}
+                  onChange={(name, copy) =>
+                    setDraft((d) => (d ? { ...d, categories: d.categories.map((c) => (c.name === name ? { ...c, ...copy } : c)) } : d))
                   }
                 />
               </>
@@ -280,14 +365,19 @@ export default function SettingsPage() {
               <>
                 <h2 className="text-lg font-bold">Notice Categories</h2>
                 <p className="mb-4 text-sm text-muted-foreground">
-                  Shown when posting a notice and in the app&apos;s notice board filter. Important, General and Event are translated in the app; new ones show as typed.
+                  Shown when posting a notice and in the app&apos;s notice board filter. Type each one&apos;s Gujarati and Hindi name below.
                 </p>
                 <ListEditor items={s.notice_tags.map(noticeTagLabel)} onChange={(items) => set('notice_tags', items.map((t) => t.toLowerCase()))} />
+                <NameCopies
+                  items={s.notice_tags.map((tag) => ({ key: tag, label: noticeTagLabel(tag) }))}
+                  copies={copiesOf('notice')}
+                  onChange={(tag, copy) => setCopy('notice', tag, copy)}
+                />
               </>
             ) : null}
 
-            {section === 'donation-categories' ? listOf('donation_purposes', 'Donation Categories', 'Purposes members can donate for in the app, also used in the panel.') : null}
-            {section === 'expense-categories' ? listOf('expense_categories', 'Expense Categories', 'Used to group expenses and in reports.') : null}
+            {section === 'donation-categories' ? listOf('donation_purposes', 'donation', 'Donation Categories', 'Purposes members can donate for in the app, also used in the panel.') : null}
+            {section === 'expense-categories' ? listOf('expense_categories', 'expense', 'Expense Categories', 'Used to group expenses and in reports.') : null}
 
             {section === 'upi' ? (
               <>

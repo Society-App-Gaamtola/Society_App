@@ -11,7 +11,22 @@ import { useFormErrors } from '../hooks/useFormErrors';
 import { Ionicons } from '../icons';
 import { formatDate, fromIsoDay } from '../utils/date';
 import { showToast } from '../utils/toast';
-import { AppHeader, Checkbox, FormActionBar, FormField, InputField, KeyboardAvoid, PermissionGate, PickerField, SelectSheet, TextAreaField } from '../components';
+import {
+  AppHeader,
+  Checkbox,
+  FormActionBar,
+  FormField,
+  InputField,
+  KeyboardAvoid,
+  PermissionGate,
+  PickerField,
+  SelectSheet,
+  TextAreaField,
+  TranslationFields,
+  cleanCopies,
+  type CopyField,
+} from '../components';
+import type { ContentCopies } from '../types';
 import { noticeTagLabel, refreshAppInfo, useAppInfo } from '../services/appInfo';
 import { useT } from '../i18n';
 
@@ -21,6 +36,11 @@ type Field = 'title' | 'body';
 const NO_EVENT = 'No event';
 const MAX_TITLE = 256;
 const MAX_BODY = 2000;
+/** The Gujarati / Hindi copies typed with the notice */
+const COPY_FIELDS: CopyField[] = [
+  { key: 'title', label: 'Notice Title', maxLength: MAX_TITLE },
+  { key: 'body', label: 'Notice', multiline: true, maxLength: MAX_BODY },
+];
 
 /** Post a notice to every member (POST /user/notices), or save it as a draft. It can name an upcoming event,
  *  so the notice's WhatsApp share carries that event's venue and map link. With noticeId: edit that notice (PUT). */
@@ -39,6 +59,8 @@ function PostNoticeForm() {
   const [loadingNotice, setLoadingNotice] = useState(!!editId);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
+  // The title / text in Gujarati and Hindi (saved with the notice)
+  const [copies, setCopies] = useState<ContentCopies>({});
   // The categories come from App Settings (Important / General / Event are translated, the society's own show as typed)
   const tags = useAppInfo().notice_tags;
   const [tag, setTag] = useState<NoticeBody['tag']>('general');
@@ -72,6 +94,7 @@ function PostNoticeForm() {
       .then(({ data }) => {
         setTitle(data.notice.title);
         setBody(data.notice.body);
+        setCopies(data.notice.translations ?? {});
         setTag(data.notice.tag);
         setEventId(data.notice.event_id);
         setPublished(data.notice.status === 'published');
@@ -99,6 +122,7 @@ function PostNoticeForm() {
         event_id: eventId,
         action,
         email_members: action === 'publish' && emailMembers,
+        translations: cleanCopies(copies, COPY_FIELDS),
       };
       const { message } = editId ? await updateNotice(editId, notice) : await createNotice(notice);
       showToast(message);
@@ -154,6 +178,8 @@ function PostNoticeForm() {
           <FormField label="Notice" error={errors.body}>
             <TextAreaField placeholder="Write the notice for members..." maxLength={MAX_BODY} minHeight={140} value={body} {...fieldProps('body', setBody)} />
           </FormField>
+
+          <TranslationFields fields={COPY_FIELDS} value={copies} onChange={setCopies} />
 
           <FormField label="About an event (optional)" required={false}>
             <PickerField

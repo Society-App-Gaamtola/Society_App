@@ -9,7 +9,7 @@ import { colors, fonts, tones, themedStyles } from '../theme';
 import { DONATION_PRESETS, MEDIA, MIN_EXECUTIVE_DONATION } from '../config';
 import { useAuth } from '../context/AuthContext';
 import { useDonationSettings } from '../hooks/useDonationSettings';
-import { createDonation, DONATION_PURPOSE_ICON, METHOD_TO_API, submitDonationPayment, toMyDonation } from '../api/member';
+import { createDonation, donationPurposeIcon, METHOD_TO_API, submitDonationPayment, toMyDonation } from '../api/member';
 import { isUtr, upiDonationNote, upiPayUrl } from '../services/upi';
 import { mediaFolder, uploadMedia } from '../services/media';
 import { receiptNo } from '../services/receipt';
@@ -27,8 +27,8 @@ type Step = 'amount' | 'pay' | 'done';
 const STEPS = ['Amount', 'Payment', 'Receipt'];
 const STEP_NUMBER: Record<Step, number> = { amount: 1, pay: 2, done: 3 };
 
-const PURPOSES: DonationPurpose[] = ['Festival', 'Aarti', 'Cultural', 'General Fund', 'Other'];
-const PURPOSE_ICON = DONATION_PURPOSE_ICON;
+/** Until App Settings' purposes arrive (GET /user/donation-settings → purposes) */
+const FALLBACK_PURPOSES: DonationPurpose[] = ['General Fund', 'Other'];
 
 /** Methods paid outside the app, confirmed by entering the UPI transaction ID. */
 const UPI_WAYS: DonationMethod[] = ['UPI App', 'QR Code'];
@@ -100,10 +100,13 @@ export default function DonateScreen() {
   const { user } = useAuth();
   const settings = useDonationSettings();
   const upi = settings?.upi ?? null;
+  // The donation categories the admin set in App Settings (Garba, Sandhya Aarti, …), in their order
+  const purposes = settings?.purposes?.length ? settings.purposes : FALLBACK_PURPOSES;
+  const minExecutiveDonation = settings?.executive_min_donation ?? MIN_EXECUTIVE_DONATION;
   const [saving, setSaving] = useState(false);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const [step, setStep] = useState<Step>('amount');
-  const [purpose, setPurpose] = useState<DonationPurpose>('Festival');
+  const [purpose, setPurpose] = useState<DonationPurpose>('');
   const [preset, setPreset] = useState<number | null>(DONATION_PRESETS[1]);
   const [custom, setCustom] = useState('');
   const [method, setMethod] = useState<DonationMethod>('QR Code');
@@ -114,6 +117,11 @@ export default function DonateScreen() {
   const [utrError, setUtrError] = useState('');
   const [screenshot, setScreenshot] = useState<Screenshot | null>(null);
   const [receipt, setReceipt] = useState<MyDonation | null>(null);
+
+  // Keep the choice on one of today's purposes: the first one until the donor picks another (or the admin removed it)
+  useEffect(() => {
+    if (!purposes.includes(purpose) && !draft) setPurpose(purposes[0]);
+  }, [purposes, purpose, draft]);
 
   const amount = custom ? Number(custom) : (preset ?? 0);
   const isUpi = UPI_WAYS.includes(method);
@@ -132,7 +140,7 @@ export default function DonateScreen() {
   const resume = route.params?.resume;
   useEffect(() => {
     if (!resume) return;
-    setPurpose(resume.purpose as DonationPurpose);
+    setPurpose(resume.purpose);
     setPreset(null);
     setCustom(String(resume.amount));
     setMethod(resume.method);
@@ -254,7 +262,7 @@ export default function DonateScreen() {
             </View>
 
             <FieldLabel text="Purpose" />
-            <FilterChips options={PURPOSES} selected={purpose} onSelect={setPurpose} style={styles.chips} />
+            <FilterChips options={purposes} selected={purpose} onSelect={setPurpose} style={styles.chips} />
 
             <FieldLabel text="Amount" />
             <View style={styles.presets}>
@@ -288,7 +296,7 @@ export default function DonateScreen() {
             <PrimaryButton
               title={amount > 0 ? t('Continue with {amount}', { amount: formatINR(amount) }) : 'Choose an amount'}
               icon="arrow-forward"
-              disabled={amount <= 0}
+              disabled={amount <= 0 || !purpose}
               onPress={() => goTo('pay')}
               style={styles.gapTopLarge}
             />
@@ -298,7 +306,7 @@ export default function DonateScreen() {
               <Pressable style={styles.note} onPress={() => navigation.navigate('ExecutiveRequest')} accessibilityRole="button">
                 <Ionicons name="ribbon-outline" size={22} color={colors.primary} />
                 <Text style={styles.noteText}>
-                  {t('Members who donate {amount} or more can apply to become an Executive.', { amount: formatINR(MIN_EXECUTIVE_DONATION) })}
+                  {t('Members who donate {amount} or more can apply to become an Executive.', { amount: formatINR(minExecutiveDonation) })}
                 </Text>
                 <Ionicons name="chevron-forward" size={18} color={colors.mutedIcon} />
               </Pressable>
@@ -310,7 +318,7 @@ export default function DonateScreen() {
           <>
             <View style={styles.summary}>
               <IconCircle size={44}>
-                <MaterialCommunityIcons name={PURPOSE_ICON[purpose] ?? 'hand-heart'} size={22} color={colors.primary} />
+                <MaterialCommunityIcons name={donationPurposeIcon(purpose)} size={22} color={colors.primary} />
               </IconCircle>
               <View style={common.flex}>
                 <Text style={styles.summaryAmount}>{formatINR(amount)}</Text>

@@ -3,7 +3,7 @@ import query from "../../../config/dbHelper.js";
 import constant from "../../../config/constant.js";
 import common from "../../../config/common.js";
 import middleware from "../../../middleware/middleware.js";
-import { translatedColumns, translationJoin } from "../../../config/translator.js";
+import { translatedColumns, translationJoin, translationsColumn } from "../../../config/translator.js";
 
 const {
     EVENT_STATUS, NOTICE_STATUS, MEDIA_STATUS, HOME_LIST_LIMIT, HOME_HERO_LIMIT, DB_ERROR,
@@ -14,8 +14,10 @@ const {
 const EVENT_LAST_DAY = "COALESCE(e.end_date, e.event_date)";
 const NOTICE_DATE = "COALESCE(n.published_at, n.created_at)";
 
-// Categories are stored with an English name only; the Hindi / Gujarati name comes from languages/ (category_<code>)
-const categoryName = (lang, code, name) => common.translate(lang, `category_${code}`, name);
+// An event category's name in the user's language: the copy typed in App Settings (category_translations.event,
+// by code), else the language files (category_<code>, the built-in ones), else the name as stored (English)
+const categoryName = (lang, code, name, typed = {}) => typed[code]?.[lang] || common.translate(lang, `category_${code}`, name);
+const eventCategoryCopies = async () => (await common.getSettings()).category_translations?.event ?? {};
 
 const { routeId } = common;
 
@@ -25,6 +27,44 @@ const pageInfo = (page, limit, total) => ({ page, limit, total, total_pages: Mat
 // NUMERIC amounts come back from PostgreSQL as text
 const money = (value) => (value == null ? null : Number(value));
 const { CREATOR_ROLES, NOTICE_AUDIENCE } = constant;
+
+// ---------- My Family (RFP 5A) ----------
+// on_app: someone with this mobile already has an account (no invitation needed)
+const FAMILY_COLUMNS = `f.id, f.name, f.relation, TO_CHAR(f.date_of_birth, 'YYYY-MM-DD') AS date_of_birth, f.country_code,
+    f.mobile AS mobile_number, f.invited_at, f.created_at,
+    EXISTS (SELECT 1 FROM users u WHERE u.mobile = f.mobile AND u.is_deleted = 0) AS on_app`;
+
+// The family members of one user (the app's My Family, the panel's member detail), oldest first
+export const listFamily = async (user_id) => {
+    const [rows] = await db.query(
+        `SELECT ${FAMILY_COLUMNS} FROM family_members f
+         WHERE f.user_id = ? AND f.is_deleted = 0 AND f.is_active = 1 ORDER BY f.id`,
+        [user_id],
+    );
+    return rows;
+};
+
+// One of the logged-in user's family members, or null
+const findOwnFamilyMember = async (request, id = routeId(request)) => {
+    if (!id) return null;
+    const [rows] = await db.query(
+        `SELECT ${FAMILY_COLUMNS} FROM family_members f WHERE f.id = ? AND f.user_id = ? AND f.is_deleted = 0`,
+        [id, request.loginUser.id],
+    );
+    return rows[0] || null;
+};
+
+// The invitation text (app language): who it is for, the society's name and the app's download link (App Settings)
+const familyInvite = async (lang, name) => {
+    const settings = await common.getSettings();
+    const link = settings.app_share_link || constant.DEFAULT_SETTINGS.app_share_link;
+    const message = common.translate(lang, "family_invite_message", common.translate("en", "family_invite_message"))
+        .replace("{name}", name)
+        .replace("{society}", settings.society_name)
+        .replace("{link}", link)
+        .replace(/\s+!/, "!"); // no name (Share App): "Hello!"
+    return { message, link };
+};
 
 // A gallery item that isn't deleted (any status), or null
 const findMedia = async (id) => {
@@ -129,7 +169,8 @@ const userModule = {
                      WHEN ${EVENT_LAST_DAY} >= CURRENT_DATE THEN 'ongoing'
                      ELSE 'completed' END AS event_status
                 ${executiveView ? `, e.status, e.publish_at, e.posted_at, e.approved_by, e.approved_at, e.email_members,
-                    e.created_by, cu.full_name AS created_by_name, e.created_at, e.updated_at` : ""}
+                    e.created_by, cu.full_name AS created_by_name, e.created_at, e.updated_at,
+                    ${translationsColumn("event", "e")}` : ""}
              FROM events e
              JOIN event_categories c ON c.id = e.category_id
              ${translationJoin("event", "e", contentLang)}
@@ -143,11 +184,12 @@ const userModule = {
             { page, limit, withTotal },
         );
 
+        const typed = await eventCategoryCopies();
         const events = rows.map(({ category_id, category_code, category_name, category_color, poster_url, images, ...event }) => ({
             ...event,
             poster_url: common.mediaUrl(poster_url),
             images: images.map((url) => common.mediaUrl(url)),
-            category: { id: category_id, code: category_code, name: categoryName(lang, category_code, category_name), color: category_color },
+            category: { id: category_id, code: category_code, name: categoryName(lang, category_code, category_name, typed), color: category_color },
         }));
 
         return { events, pagination };
@@ -204,7 +246,8 @@ const userModule = {
             executiveView
                 ? `SELECT n.id, n.title, n.body, n.tag, n.event_id, n.status, n.audience, n.published_at, n.email_members,
                        (SELECT COUNT(*) FROM notice_recipients r WHERE r.notice_id = n.id) AS recipient_count,
-                       n.created_by, cu.full_name AS created_by_name, n.created_at, n.updated_at
+                       n.created_by, cu.full_name AS created_by_name, n.created_at, n.updated_at,
+                       ${translationsColumn("notice", "n")}
                    FROM notices n
                    LEFT JOIN users cu ON cu.id = n.created_by
                    WHERE ${whereSql}
@@ -387,11 +430,12 @@ const userModule = {
             { page, limit, withTotal },
         );
 
+        const typed = await eventCategoryCopies();
         const media = rows.map(({ category_id, category_code, category_name, category_color, uploaded_by, ...item }) => ({
             ...item,
             ...(executiveView ? { uploaded_by } : {}),
             is_mine: uploaded_by === user_id ? 1 : 0,
-            category: { id: category_id, name: categoryName(lang, category_code, category_name), color: category_color },
+            category: { id: category_id, name: categoryName(lang, category_code, category_name, typed), color: category_color },
         }));
         return { media, pagination };
     },
@@ -572,7 +616,8 @@ const userModule = {
                  WHERE is_active = 1 AND is_deleted = 0
                  ORDER BY sort_order, id`,
             );
-            const categories = rows.map((c) => ({ ...c, name: categoryName(request.lang, c.code, c.name) }));
+            const typed = await eventCategoryCopies();
+            const categories = rows.map((c) => ({ ...c, name: categoryName(request.lang, c.code, c.name, typed) }));
             return middleware.sendSuccess(res, "rest_keywords_success", { categories });
         } catch (error) {
             return middleware.sendServerError(res, "getEventCategories", error);
@@ -738,6 +783,9 @@ const userModule = {
                 phone: settings.phone,
                 address: settings.address,
                 map_link: settings.map_link, // the default location in shared events
+                app_share_link: settings.app_share_link, // the app's download link (Share App, family invitations)
+                // The Gujarati / Hindi names typed for notice / donation / expense categories (the app's t() uses them)
+                category_translations: settings.category_translations,
                 logo_url: common.mediaUrl(settings.logo_url),
                 social_links,
             });
@@ -997,6 +1045,125 @@ const userModule = {
             });
         } catch (error) {
             return middleware.sendServerError(res, "createExecutiveRequest", error);
+        }
+    },
+
+    // ---------- My Family (RFP 5A) ----------
+
+    // GET /user/family-members: { family_members, max, share: { message, link } } (share = the Share App text)
+    async getFamilyMembers(request, res) {
+        try {
+            const [family_members, share] = await Promise.all([
+                listFamily(request.loginUser.id),
+                familyInvite(request.lang, ""),
+            ]);
+            return middleware.sendSuccess(res, "rest_keywords_success", { family_members, max: constant.FAMILY_MAX_MEMBERS, share });
+        } catch (error) {
+            return middleware.sendServerError(res, "getFamilyMembers", error);
+        }
+    },
+
+    // POST /user/family-members and PUT /user/family-members/:id (own family only)
+    async saveFamilyMember(request, res) {
+        try {
+            const editing = !!request.params.id;
+            const current = editing ? await findOwnFamilyMember(request) : null;
+            if (editing && !current) return middleware.sendError(res, "rest_family_member_not_found");
+
+            const user_id = request.loginUser.id;
+            const { name, relation, date_of_birth, country_code, mobile_number } = request.body;
+            const data = {
+                name,
+                relation,
+                date_of_birth: date_of_birth || null,
+                country_code: mobile_number ? country_code : null,
+                mobile: mobile_number || null,
+            };
+            let id = current?.id;
+            if (editing) {
+                await query.updateQuery("family_members", data, "id = ?", [id]);
+            } else {
+                const [[{ total }]] = await db.query(
+                    "SELECT COUNT(*)::int AS total FROM family_members WHERE user_id = ? AND is_deleted = 0",
+                    [user_id],
+                );
+                if (total >= constant.FAMILY_MAX_MEMBERS) {
+                    return middleware.sendError(res, { keyword: "rest_family_limit_reached", components: { max: constant.FAMILY_MAX_MEMBERS } });
+                }
+                const [result] = await query.insertQuery("family_members", { ...data, user_id });
+                id = result.insertId;
+            }
+            return middleware.sendSuccess(res, editing ? "rest_family_member_updated" : "rest_family_member_saved", {
+                family_member: await findOwnFamilyMember(request, id),
+            });
+        } catch (error) {
+            return middleware.sendServerError(res, "saveFamilyMember", error);
+        }
+    },
+
+    // DELETE /user/family-members/:id: soft delete (own family only)
+    async deleteFamilyMember(request, res) {
+        try {
+            const member = await findOwnFamilyMember(request);
+            if (!member) return middleware.sendError(res, "rest_family_member_not_found");
+            await query.updateQuery("family_members", { is_deleted: 1 }, "id = ?", [member.id]);
+            return middleware.sendSuccess(res, "rest_family_member_deleted");
+        } catch (error) {
+            return middleware.sendServerError(res, "deleteFamilyMember", error);
+        }
+    },
+
+    // PUT /user/family-members/:id/invite ("Send request"): records the invitation and returns its text and link.
+    // The app then opens WhatsApp (the family member's mobile) or the share sheet; the server sends nothing
+    async inviteFamilyMember(request, res) {
+        try {
+            const member = await findOwnFamilyMember(request);
+            if (!member) return middleware.sendError(res, "rest_family_member_not_found");
+            await query.updateQuery("family_members", { invited_at: new Date() }, "id = ?", [member.id]);
+            return middleware.sendSuccess(res, "rest_family_member_invited", {
+                family_member: await findOwnFamilyMember(request, member.id),
+                share: await familyInvite(request.lang, member.name),
+            });
+        } catch (error) {
+            return middleware.sendServerError(res, "inviteFamilyMember", error);
+        }
+    },
+
+    // ---------- Ads (the app's Home screen banner) ----------
+
+    // GET /user/ads: the ads running today (active, start_date <= today <= end_date), by sort_order. Every ad sent
+    // counts one view, in the same query
+    async getAds(request, res) {
+        try {
+            const [result] = await db.query(
+                `UPDATE ad_campaigns a SET views = a.views + 1
+                 FROM (SELECT id FROM ad_campaigns
+                       WHERE status = ? AND is_deleted = 0 AND is_active = 1 AND CURRENT_DATE BETWEEN start_date AND end_date
+                       ORDER BY sort_order, id DESC LIMIT ?) live
+                 WHERE a.id = live.id
+                 RETURNING a.id, a.title, a.sponsor_name, a.image_url, a.link_url, a.sort_order`,
+                [constant.AD_STATUS.ACTIVE, constant.AD_HOME_LIMIT],
+            );
+            const ads = result.rows
+                .sort((a, b) => a.sort_order - b.sort_order || b.id - a.id)
+                .map(({ sort_order, ...ad }) => ({ ...ad, image_url: common.mediaUrl(ad.image_url) }));
+            return middleware.sendSuccess(res, "rest_keywords_success", { ads });
+        } catch (error) {
+            return middleware.sendServerError(res, "getAds", error);
+        }
+    },
+
+    // POST /user/ads/:id/click: one more click on the ad (the app then opens its link)
+    async clickAd(request, res) {
+        try {
+            const id = routeId(request);
+            const [result] = id
+                ? await db.query("UPDATE ad_campaigns SET clicks = clicks + 1 WHERE id = ? AND is_deleted = 0", [id])
+                : [{ affectedRows: 0 }];
+            if (!result.affectedRows) return middleware.sendError(res, "rest_ad_not_found");
+            return middleware.sendSuccess(res, "rest_keywords_success");
+        } catch (error) {
+            return middleware.sendServerError(res, "clickAd", error);
         }
     },
 };

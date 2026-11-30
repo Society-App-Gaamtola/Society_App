@@ -157,13 +157,20 @@ const nameList = Joi.array()
   .unique((a, b) => a.toLowerCase() === b.toLowerCase())
   .min(1)
   .max(constant.SETTING_LIST_MAX_ITEMS);
+// A category's name in Gujarati / Hindi ("" = none: the app shows the built-in or typed name)
+const categoryCopy = Joi.string().trim().max(64).allow("", null);
+const categoryNames = Joi.object().pattern(Joi.string().trim().min(1).max(64), Joi.object({ gu: categoryCopy, hi: categoryCopy }));
 const settingsSchema = Joi.object({
+  // { notice: { "<tag>": { gu, hi } }, donation: { "<purpose>": … }, expense: { "<category>": … } }: replaces each
+  // kind sent. Event categories' names come with event_categories (gu / hi on each item)
+  category_translations: Joi.object({ notice: categoryNames, donation: categoryNames, expense: categoryNames }),
   society_name: text.min(2),
   society_name_gu: text.allow(""),
   contact_email: Joi.string().trim().lowercase().email().allow(""),
   phone: Joi.string().trim().pattern(/^\+?[\d\s-]{7,20}$/).allow("").messages({ "string.pattern.base": "phone must be a phone number" }),
   address: Joi.string().trim().max(512).allow(""),
   map_link: Joi.string().trim().max(constant.SOCIAL_LINK_MAX_LENGTH).uri({ scheme: ["https", "http"] }).allow(""),
+  app_share_link: Joi.string().trim().max(constant.SOCIAL_LINK_MAX_LENGTH).uri({ scheme: ["https"] }).allow(""),
   logo_url: mediaUrl.allow(null),
   show_gujarati_name: Joi.boolean(),
   executive_min_donation: Joi.number().integer().min(0).max(constant.AMOUNT_MAX),
@@ -189,9 +196,9 @@ const settingsSchema = Joi.object({
     network,
     Joi.string().trim().max(constant.SOCIAL_LINK_MAX_LENGTH).uri({ scheme: ["https", "http"] }).allow(""),
   ]))),
-  // The full list: keep { id, name }, add { name }
+  // The full list: keep { id, name }, add { name }. gu / hi: the name in Gujarati / Hindi ("" = none)
   event_categories: Joi.array()
-    .items(Joi.object({ id, name: Joi.string().trim().min(1).max(64).required() }))
+    .items(Joi.object({ id, name: Joi.string().trim().min(1).max(64).required(), gu: categoryCopy, hi: categoryCopy }))
     .min(1)
     .max(constant.SETTING_LIST_MAX_ITEMS),
   upi: Joi.object({
@@ -206,7 +213,33 @@ const memberStatusSchema = Joi.object({
   status: Joi.string().valid(...Object.values(constant.USER_STATUS)).required(),
 });
 
+// ---------- Ads Campaigns ----------
+const adListSchema = Joi.object({
+  ...pagination,
+  search: Joi.string().trim().max(constant.SEARCH_MAX_LENGTH).allow(""),
+  // live = active and running today; ended = past its end date; else the saved status
+  status: Joi.string().valid(...Object.values(constant.AD_STATUS), "live", "scheduled", "ended"),
+  sort: Joi.string().valid(...constant.AD_SORT_FIELDS),
+  order: Joi.string().valid("asc", "desc"),
+});
+const adSchema = Joi.object({
+  title: Joi.string().trim().min(2).max(constant.AD_TITLE_MAX_LENGTH).required(),
+  sponsor_name: Joi.string().trim().max(constant.AD_TITLE_MAX_LENGTH).allow("", null),
+  image_url: mediaUrl.required(), // Cloudinary ads/<yyyy>/<mm> (checked in the module)
+  link_url: Joi.string().trim().max(constant.AD_LINK_MAX_LENGTH).uri({ scheme: ["https", "http"] }).allow("", null),
+  start_date: day.required(),
+  end_date: Joi.date().iso().min(Joi.ref("start_date")).raw().required(),
+  status: Joi.string().valid(...Object.values(constant.AD_STATUS)).default(constant.AD_STATUS.ACTIVE),
+  sort_order: Joi.number().integer().min(0).max(999).default(0),
+});
+const adStatusSchema = Joi.object({
+  status: Joi.string().valid(...Object.values(constant.AD_STATUS)).required(),
+});
+
 export default {
+  adListSchema,
+  adSchema,
+  adStatusSchema,
   loginSchema,
   dashboardSchema,
   memberListSchema,

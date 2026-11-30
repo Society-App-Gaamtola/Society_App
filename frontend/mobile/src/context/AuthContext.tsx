@@ -5,6 +5,7 @@ import type { ApiUser, AuthData } from '../api/auth';
 import { mediaUrl, setSessionExpiredHandler } from '../api/client';
 import { resetToLogin } from '../navigation/navigationRef';
 import { refreshAppInfo } from '../services/appInfo';
+import { forgetPushToken, registerForPush } from '../services/push';
 import { endSession, startSession, updateSessionUser } from '../services/session';
 import type { AuthUser, Permission, Permissions } from '../types';
 
@@ -82,6 +83,7 @@ export function AuthProvider({ initialUser = null, children }: { initialUser?: A
     await startSession(data.token, signedIn, remember);
     setUser(signedIn);
     refreshAppInfo(); // the society's names and notice categories (App Settings)
+    registerForPush(); // this phone's push token for the new session (asks for permission the first time)
     return signedIn;
   }, []);
 
@@ -100,7 +102,10 @@ export function AuthProvider({ initialUser = null, children }: { initialUser?: A
   // The saved copy may be out of date (changed on another device, or the admin changed the role), so reload it on
   // start and whenever the app comes back to the foreground: a member made executive gets the new screens then
   useEffect(() => {
-    if (initialUser) refreshUser().catch(() => {});
+    if (initialUser) {
+      refreshUser().catch(() => {});
+      registerForPush(); // a saved login: the token may have changed since the last start
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
@@ -114,6 +119,7 @@ export function AuthProvider({ initialUser = null, children }: { initialUser?: A
   const signOut = useCallback(async () => {
     // The device logs out even if the backend can't be reached.
     await authApi.logout().catch(() => {});
+    forgetPushToken(); // the backend dropped it with the session
     await endSession().catch(() => {});
     setUser(null);
   }, []);

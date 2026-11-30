@@ -52,6 +52,7 @@ const SHARED_SCREENS: { name: keyof SharedStackParams; getComponent: () => React
   { name: 'NotificationDetails', getComponent: () => require('../screens/NotificationDetailsScreen').default },
   { name: 'MyDonations', getComponent: () => require('../screens/MyDonationsScreen').default },
   { name: 'MemberDirectory', getComponent: () => require('../screens/MemberDirectoryScreen').default },
+  { name: 'Family', getComponent: () => require('../screens/FamilyScreen').default },
 ];
 
 /** Executives get their dashboard on the Home tab; members get the regular home. */

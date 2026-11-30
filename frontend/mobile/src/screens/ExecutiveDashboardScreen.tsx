@@ -14,6 +14,7 @@ import type { Permission, SocietyEvent } from '../types';
 import { timeAgo } from '../utils/date';
 import { AppHeader, EventListCard, FeaturedCarousel, IconCircle, SectionHeader } from '../components';
 import { useLanguage } from '../i18n';
+import AdBanner from '../components/home/AdBanner';
 
 type Nav = CompositeNavigationProp<
   NativeStackNavigationProp<HomeStackParamList, 'HomeMain'>,
@@ -51,11 +52,14 @@ export default function ExecutiveDashboardScreen() {
   const [hero, setHero] = useState<SocietyEvent[]>([]);
   const [upcomingEvent, setUpcomingEvent] = useState<SocietyEvent | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  // Reloads the sponsor banner with the page
+  const [adKey, setAdKey] = useState(0);
   // Read inside openEvent, so the carousel's memoised slides don't re-render on every reload
   const heroRef = useRef<SocietyEvent[]>([]);
 
   // Same data as the member home page: hero slider and the next upcoming event
   const load = useCallback(async () => {
+    setAdKey((k) => k + 1);
     try {
       const { data } = await getHome();
       const slides = data.hero_events.map(toSocietyEvent);
@@ -98,7 +102,7 @@ export default function ExecutiveDashboardScreen() {
     { label: 'My Notices', icon: 'file-document-multiple-outline', permission: 'notices', onPress: () => navigation.navigate('MyNotices') },
     { label: 'My Events', icon: 'calendar-check-outline', permission: 'events', onPress: () => navigation.navigate('MyEvents') },
     { label: 'Event Planning', icon: 'clipboard-list-outline', permission: 'events', onPress: () => navigation.navigate('EventPlanning') },
-    { label: 'Upload Media', icon: 'image-plus', permission: 'media', onPress: () => navigation.navigate('Gallery') },
+    { label: 'Upload Media', icon: 'image-plus', onPress: () => navigation.navigate('Gallery') },
     { label: 'Media Approval', icon: 'image-check-outline', permission: 'media', onPress: () => navigation.navigate('MediaApproval') },
     { label: 'Expenses', icon: 'wallet-outline', permission: 'expenses', onPress: () => navigation.navigate('SocietyExpenses') },
     { label: 'Member Directory', icon: 'account-group-outline', onPress: () => navigation.navigate('MemberDirectory') },
@@ -125,6 +129,9 @@ export default function ExecutiveDashboardScreen() {
         </View>
 
         {hero.length > 0 ? <FeaturedCarousel items={hero} onOpen={openEvent} horizontalPadding={PADDING} /> : null}
+
+        {/* Sponsor banners (panel → Ads Campaigns) */}
+        <AdBanner horizontalPadding={PADDING} reloadKey={adKey} />
 
         <View style={styles.grid}>
           {actions.map((action) => {

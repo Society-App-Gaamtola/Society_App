@@ -157,6 +157,10 @@ const statusClasses: Record<string, string> = {
   Member: BLUE,
   'Super Admin': 'bg-[#FDECEC] text-[#7A1020]',
   'Sign-up pending': ORANGE,
+  // Ads Campaigns
+  Live: GREEN,
+  Ended: GREY,
+  Paused: ORANGE,
   // Events / notices from the backend
   Posted: GREEN,
   Scheduled: BLUE,
@@ -307,7 +311,18 @@ export function RowActions({
  * "Export ▾" menu with Excel and PDF, the same on every screen. `onExport(format)` builds the rows
  * (usually one ExportTable) and calls exportTable(table, fileName, format) from lib/exporters.
  */
-export function ExportButton({ onExport, disabled }: { onExport: (format: ExportFormat) => Promise<void> | void; disabled?: boolean }) {
+export function ExportButton({
+  onExport,
+  disabled,
+  label = 'Export',
+  icon: Icon = FileSpreadsheet,
+}: {
+  onExport: (format: ExportFormat) => Promise<void> | void;
+  disabled?: boolean;
+  /** The button's text ("Export", "Period Report" …) */
+  label?: string;
+  icon?: typeof FileSpreadsheet;
+}) {
   const [busy, setBusy] = useState(false);
   const run = async (format: ExportFormat) => {
     setBusy(true);
@@ -321,7 +336,7 @@ export function ExportButton({ onExport, disabled }: { onExport: (format: Export
     <DropdownMenu>
       <DropdownMenuTrigger asChild disabled={disabled || busy}>
         <Button variant="outline" className="border-maroon text-maroon">
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />} Export
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Icon className="h-4 w-4" />} {label}
           <ChevronDown className="h-4 w-4" />
         </Button>
       </DropdownMenuTrigger>

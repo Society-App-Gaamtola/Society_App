@@ -92,13 +92,24 @@ export type DonationSettings = {
   executive_min_donation: number;
 };
 
-export const DONATION_PURPOSE_ICON: Record<DonationPurpose, McIconName> = {
-  Festival: 'firework',
-  Aarti: 'candle',
-  Cultural: 'drama-masks',
-  'General Fund': 'bank-outline',
-  Other: 'hand-heart',
+// Icons for the usual purposes; any other purpose typed in App Settings gets the hand-heart icon
+const PURPOSE_ICONS: Record<string, McIconName> = {
+  festival: 'firework',
+  garba: 'firework',
+  aarti: 'candle',
+  'sandhya aarti': 'candle',
+  'aarti prasad': 'candle',
+  cultural: 'drama-masks',
+  'general fund': 'bank-outline',
+  prasad: 'food-variant',
+  'prasad vitaran': 'food-variant',
+  'prasad distribution': 'food-variant',
+  'garba prasad': 'food-variant',
+  'batuk bhojan': 'food-variant',
+  'volunteer activities': 'account-group-outline',
 };
+
+export const donationPurposeIcon = (purpose: DonationPurpose): McIconName => PURPOSE_ICONS[purpose.trim().toLowerCase()] ?? 'hand-heart';
 
 export const METHOD_TO_API: Record<DonationMethod, MemberMethod> = {
   'UPI App': 'upi_app',
@@ -124,7 +135,7 @@ const STATUS_LABEL: Record<ApiDonationStatus, MyDonation['status']> = {
 export const isAwaitingPayment = (d: ApiDonation) => d.status === 'pending' && !d.reference_no && (d.method === 'upi_app' || d.method === 'upi_qr');
 
 export const toMyDonation = (d: ApiDonation): MyDonation => {
-  const purpose = (d.purpose ?? 'Other') as DonationPurpose;
+  const purpose: DonationPurpose = d.purpose ?? 'Other';
   return {
     id: String(d.id),
     title: `${purpose} Donation`,
@@ -132,7 +143,7 @@ export const toMyDonation = (d: ApiDonation): MyDonation => {
     date: d.confirmed_at ?? d.created_at,
     amount: d.amount,
     status: isAwaitingPayment(d) ? 'Awaiting payment' : STATUS_LABEL[d.status],
-    icon: DONATION_PURPOSE_ICON[purpose] ?? 'hand-heart',
+    icon: donationPurposeIcon(purpose),
     method: METHOD_LABEL[d.method] ?? 'UPI App',
     reference: d.reference_no ?? undefined,
   };

@@ -1,5 +1,5 @@
 import { fromUtc } from '@/lib/utils';
-import type { BackendEvent, BackendNotice, EventCategory, EventStatusCode, NoticeStatusCode, NoticeTag } from '@/types';
+import type { BackendEvent, BackendNotice, ContentCopies, EventCategory, EventStatusCode, NoticeStatusCode, NoticeTag } from '@/types';
 import { api, type Pagination } from './core/backend';
 
 /**
@@ -69,6 +69,10 @@ export type EventBody = {
   images: string[];
   latitude: number | null;
   longitude: number | null;
+  /** The event's own location (shared with it): a Google Maps link */
+  map_link: string;
+  /** The title / description / venue in Gujarati and Hindi */
+  translations?: ContentCopies;
   action: 'draft' | 'post' | 'schedule';
   publish_at?: string;
   /** Publish and Share: also email it to every member when it goes live */
@@ -103,7 +107,17 @@ export type NoticeQuery = {
 };
 
 /** email_members: Publish and Share, also email it to the members when it goes live */
-export type NoticeBody = { title: string; body: string; tag: NoticeTag; action: 'draft' | 'publish'; email_members?: boolean };
+export type NoticeBody = {
+  title: string;
+  body: string;
+  tag: NoticeTag;
+  action: 'draft' | 'publish';
+  email_members?: boolean;
+  /** The event it is about (kept on an edit) */
+  event_id?: number | null;
+  /** The title / text in Gujarati and Hindi */
+  translations?: ContentCopies;
+};
 
 export const noticesApi = {
   list: async (query: NoticeQuery) => {

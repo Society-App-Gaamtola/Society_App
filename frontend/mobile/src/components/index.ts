@@ -28,6 +28,7 @@ export { default as SearchBar } from './form/SearchBar';
 export { default as SegmentedTabs } from './form/SegmentedTabs';
 export { default as StepIndicator, REGISTER_STEPS } from './form/StepIndicator';
 export { default as TextAreaField } from './form/TextAreaField';
+export { default as TranslationFields, cleanCopies, type CopyField } from './form/TranslationFields';
 export { default as UploadBox } from './form/UploadBox';
 
 export { default as AppHeader } from './layout/AppHeader';

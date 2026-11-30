@@ -7,8 +7,9 @@ const pad2 = (n: number) => String(n).padStart(2, '0');
  *   society_app/<production|development>/events/<yyyy>/<mm>    event posters and images
  *   society_app/<production|development>/finance/<yyyy>/<mm>   donation proofs, expense bills
  *   society_app/<production|development>/branding               society logo, UPI QR code
+ *   society_app/<production|development>/ads/<yyyy>/<mm>        Ads Campaigns banners
  */
-export function cloudinaryFolder(purpose: 'events' | 'finance' | 'branding') {
+export function cloudinaryFolder(purpose: 'events' | 'finance' | 'branding' | 'ads') {
   const base = `${CLOUDINARY.rootFolder}/${CLOUDINARY.envFolder}/${purpose}`;
   if (purpose === 'branding') return base;
   const now = new Date();
@@ -50,3 +51,4 @@ export async function uploadToCloudinary(file: File, folder: string): Promise<{ 
 export const uploadEventImage = (file: File) => uploadToCloudinary(file, cloudinaryFolder('events'));
 export const uploadFinanceFile = (file: File) => uploadToCloudinary(file, cloudinaryFolder('finance'));
 export const uploadBrandingImage = (file: File) => uploadToCloudinary(file, cloudinaryFolder('branding'));
+export const uploadAdImage = (file: File) => uploadToCloudinary(file, cloudinaryFolder('ads'));

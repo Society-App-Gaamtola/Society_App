@@ -31,10 +31,11 @@ export function PeriodFilter({ className }: { className?: string }) {
 
   const today = todayISO();
   const thisYear = Number(today.slice(0, 4));
-  const years = Array.from({ length: YEARS_BACK }, (_, i) => thisYear - i);
   // The year / month shown in the lists: from the picked period, or today
   const year = Number((from || today).slice(0, 4));
   const month = Number((from || today).slice(5, 7));
+  // The last YEARS_BACK years, plus the shown year when ‹ › stepped outside them (the list must hold it, or it shows blank)
+  const years = [...new Set([year, ...Array.from({ length: YEARS_BACK }, (_, i) => thisYear - i)])].sort((a, b) => b - a);
 
   const pickYear = (y: number) => setParams({ period: 'year', from: `${y}-01-01`, to: `${y}-12-31` });
   const pickMonth = (y: number, m: number) => setParams({ period: 'month', ...monthBounds(y, m) });

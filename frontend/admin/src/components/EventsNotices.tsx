@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Ban, CalendarDays, EyeOff, FileText, Megaphone, Plus, Send, Star, StarOff } from 'lucide-react';
+import { Ban, CalendarDays, EyeOff, FileText, MapPin, Megaphone, MessageCircle, Plus, Send, Star, StarOff, X } from 'lucide-react';
 import { ConfirmDialog, DetailList, Field, FileUpload, FormDialog, PageHeader, RowActions, StatusBadge, Tabs, ViewDialog } from '@/components/common';
 import { DataTable, type Column } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
@@ -23,6 +23,8 @@ import { useAppSettings } from '@/hooks/useFinance';
 import { useUrlState } from '@/hooks/useUrlState';
 import { exportEventPdf, exportNoticePdf } from '@/lib/exporters';
 import { useNavigate } from '@/lib/navigation';
+import { eventLocation, eventShareText, noticeShareText, openWhatsApp, type ShareSociety } from '@/lib/share';
+import { cleanCopies, TranslationInputs, type CopyField } from './TranslationInputs';
 import { formatDate, formatDateTime, isImageUrl, todayISO } from '@/lib/utils';
 import {
   EVENT_STATUS_LABEL,
@@ -35,7 +37,7 @@ import {
   type NoticeQuery,
 } from '@/services/adminEvents';
 import { uploadEventImage } from '@/services/cloudinary';
-import type { BackendEvent, BackendNotice, EventStatusCode, NoticeStatusCode, NoticeTag } from '@/types';
+import type { BackendEvent, BackendNotice, ContentCopies, EventStatusCode, NoticeStatusCode, NoticeTag } from '@/types';
 
 type Kind = 'events' | 'notices';
 const EVENT_STATUSES = Object.entries(EVENT_STATUS_LABEL).map(([value, label]) => ({ value, label }));
@@ -95,12 +97,52 @@ const noticePdf = (n: BackendNotice) =>
     statusLabel: NOTICE_STATUS_LABEL[n.status],
   });
 
+/** App Settings' society details for the WhatsApp text (name, location for events without their own) */
+function useShareSociety(): ShareSociety {
+  const s = useAppSettings().data?.settings;
+  return useMemo(() => ({ name: s?.society_name, mapLink: s?.map_link, address: s?.address }), [s?.society_name, s?.map_link, s?.address]);
+}
+const toShareEvent = (e: BackendEvent) => ({
+  title: e.title,
+  dates: eventDates(e),
+  times: eventTimes(e),
+  venue: e.venue_name,
+  address: e.venue_address,
+  mapLink: e.map_link,
+  latitude: e.latitude,
+  longitude: e.longitude,
+  contact: e.contact_number,
+  description: e.description,
+});
+const shareEvent = (e: BackendEvent, society: ShareSociety) => openWhatsApp(eventShareText(toShareEvent(e), society));
+const shareNotice = (n: BackendNotice, society: ShareSociety) =>
+  openWhatsApp(noticeShareText({ title: n.title, date: formatDate(n.published_at ?? n.created_at), body: n.body }, society));
+
+/** The Gujarati / Hindi copies typed with an event / notice (backend constant.TRANSLATABLE) */
+const EVENT_COPY_FIELDS: CopyField[] = [
+  { key: 'title', label: 'Title', maxLength: 256 },
+  { key: 'description', label: 'Description', multiline: true, maxLength: 5000 },
+  { key: 'venue_name', label: 'Venue', maxLength: 256 },
+  { key: 'venue_address', label: 'Venue Address', maxLength: 512 },
+];
+const NOTICE_COPY_FIELDS: CopyField[] = [
+  { key: 'title', label: 'Title', maxLength: 256 },
+  { key: 'body', label: 'Notice', multiline: true, maxLength: 5000 },
+];
+
+/** A Google Maps link, or "lat, long" coordinates (both accepted in the Location box) */
+const COORDS = /^\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$/;
+
 // ---------- Event form (POST / PUT /user/events) ----------
 
-type EventDraft = Omit<EventBody, 'latitude' | 'longitude' | 'images' | 'category_id' | 'email_members'> & {
+type EventDraft = Omit<EventBody, 'latitude' | 'longitude' | 'images' | 'category_id' | 'email_members' | 'translations'> & {
   category_id: string;
   publish_at: string;
   email_members: boolean;
+  /** The pin (set in the app, or typed as coordinates) */
+  latitude: number | null;
+  longitude: number | null;
+  translations: ContentCopies;
 };
 
 const emptyEvent = (categoryId: string): EventDraft => ({
@@ -116,6 +158,10 @@ const emptyEvent = (categoryId: string): EventDraft => ({
   organizer_name: '',
   contact_number: '',
   poster_url: null,
+  map_link: '',
+  latitude: null,
+  longitude: null,
+  translations: {},
   action: 'draft',
   publish_at: '',
   email_members: false,
@@ -134,6 +180,10 @@ const eventToDraft = (e: BackendEvent): EventDraft => ({
   organizer_name: e.organizer_name ?? '',
   contact_number: e.contact_number ?? '',
   poster_url: e.poster_url,
+  map_link: e.map_link ?? '',
+  latitude: e.latitude,
+  longitude: e.longitude,
+  translations: e.translations ?? {},
   // Keep it live / scheduled when it already is; otherwise saving keeps it a draft
   action: e.status === 'posted' ? 'post' : e.status === 'scheduled' ? 'schedule' : 'draft',
   publish_at: e.status === 'scheduled' && e.publish_at ? e.publish_at.slice(0, 16) : '',
@@ -165,6 +215,7 @@ function EventForm({ open, onOpenChange, event }: { open: boolean; onOpenChange:
     if (!draft.start_time) found.start_time = 'Start time is required.';
     if (!draft.venue_name.trim()) found.venue_name = 'Venue is required.';
     if (draft.contact_number && !/^\+?[\d\s-]{7,20}$/.test(draft.contact_number)) found.contact_number = 'Enter a valid phone number.';
+    if (draft.map_link.trim() && !/^https?:\/\/\S+\.\S+/.test(draft.map_link.trim())) found.map_link = 'Paste the full Google Maps link (https://…) or coordinates like 22.3072, 73.1812.';
     if (draft.action === 'schedule' && (!draft.publish_at || new Date(draft.publish_at) <= new Date())) found.publish_at = 'Pick a future date and time.';
     setErrors(found);
     if (Object.keys(found).length) return;
@@ -176,8 +227,10 @@ function EventForm({ open, onOpenChange, event }: { open: boolean; onOpenChange:
       category_id: Number(draft.category_id),
       end_date: draft.end_date || null,
       images: event?.images ?? [], // an edit replaces the image list: keep the event's images
-      latitude: event?.latitude ?? null,
-      longitude: event?.longitude ?? null,
+      map_link: draft.map_link.trim(),
+      latitude: draft.latitude,
+      longitude: draft.longitude,
+      translations: cleanCopies(draft.translations, EVENT_COPY_FIELDS),
       ...(draft.action === 'schedule' ? { publish_at: new Date(draft.publish_at).toISOString() } : { publish_at: undefined }),
       email_members: draft.action !== 'draft' && draft.email_members,
     };
@@ -233,12 +286,39 @@ function EventForm({ open, onOpenChange, event }: { open: boolean; onOpenChange:
       <Field label="Venue Address (optional)">
         <Input value={draft.venue_address} onChange={(e) => set('venue_address', e.target.value)} />
       </Field>
+      <Field label="Location (Google Maps link or coordinates, optional)" error={errors.map_link}>
+        <Input
+          value={draft.map_link}
+          placeholder="https://maps.app.goo.gl/…  or  22.3072, 73.1812"
+          onChange={(e) => {
+            // Coordinates typed / pasted here become the event's pin
+            const coords = e.target.value.match(COORDS);
+            if (coords) setDraft((d) => ({ ...d, map_link: '', latitude: Number(coords[1]), longitude: Number(coords[2]) }));
+            else set('map_link', e.target.value);
+          }}
+        />
+        <span className="mt-1 block text-xs text-muted-foreground">
+          Shared with the event on WhatsApp and shown on its map in the app. Without one, the society&apos;s map link (App Settings) is used.
+        </span>
+        {draft.latitude != null && draft.longitude != null ? (
+          <span className="mt-1 inline-flex items-center gap-1 rounded-md bg-[#E6F6EC] px-2 py-1 text-xs text-[#1E8E4E]">
+            <MapPin className="h-3.5 w-3.5" /> Pin: {draft.latitude}, {draft.longitude}
+            <a className="underline" href={`https://www.google.com/maps?q=${draft.latitude},${draft.longitude}`} target="_blank" rel="noreferrer">
+              open
+            </a>
+            <button type="button" aria-label="Remove pin" onClick={() => setDraft((d) => ({ ...d, latitude: null, longitude: null }))}>
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </span>
+        ) : null}
+      </Field>
       <Field label="Description">
         <Textarea value={draft.description} onChange={(e) => set('description', e.target.value)} rows={3} />
       </Field>
       <Field label="Poster">
         <FileUpload value={draft.poster_url} onChange={(url) => set('poster_url', url)} accept="image/*" maxMb={10} label="Upload poster" upload={uploadEventImage} />
       </Field>
+      <TranslationInputs fields={EVENT_COPY_FIELDS} value={draft.translations} onChange={(v) => set('translations', v)} />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="When">
           <NativeSelect value={draft.action} onChange={(e) => set('action', e.target.value as EventDraft['action'])}>
@@ -286,6 +366,7 @@ function EventsTable({ onCreate }: { onCreate: boolean }) {
   const [form, setForm] = useState<{ open: boolean; event?: BackendEvent }>({ open: false });
   const [viewing, setViewing] = useState<BackendEvent | null>(null);
   const [deleting, setDeleting] = useState<BackendEvent | null>(null);
+  const society = useShareSociety();
 
   useEffect(() => {
     if (onCreate) setForm({ open: true });
@@ -324,6 +405,7 @@ function EventsTable({ onCreate }: { onCreate: boolean }) {
             onView={() => setViewing(e)}
             onDelete={() => setDeleting(e)}
             more={[
+              { label: 'Share on WhatsApp', icon: MessageCircle, onSelect: () => shareEvent(e, society) },
               { label: 'Download PDF', icon: FileText, onSelect: () => eventPdf(e) },
               { label: 'Post now', icon: Send, hidden: e.status === 'posted', onSelect: () => setStatus.mutate({ id: e.id, status: 'posted' }) },
               { label: 'Move to draft', icon: EyeOff, hidden: e.status === 'draft', onSelect: () => setStatus.mutate({ id: e.id, status: 'draft' }) },
@@ -336,7 +418,7 @@ function EventsTable({ onCreate }: { onCreate: boolean }) {
         ),
       },
     ],
-    [setFeatured, setStatus],
+    [setFeatured, setStatus, society],
   );
 
   return (
@@ -373,6 +455,9 @@ function EventsTable({ onCreate }: { onCreate: boolean }) {
         footer={
           viewing ? (
             <>
+              <Button variant="outline" onClick={() => shareEvent(viewing, society)}>
+                <MessageCircle className="h-4 w-4" /> WhatsApp
+              </Button>
               <Button variant="outline" onClick={() => eventPdf(viewing)}>
                 <FileText className="h-4 w-4" /> Download PDF
               </Button>
@@ -400,6 +485,13 @@ function EventsTable({ onCreate }: { onCreate: boolean }) {
                 ['Date', eventDates(viewing)],
                 ['Time', eventTimes(viewing) || '—'],
                 ['Venue', [viewing.venue_name, viewing.venue_address].filter(Boolean).join(', ')],
+                [
+                  'Location',
+                  <a key="loc" href={eventLocation(toShareEvent(viewing), society).link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-maroon underline">
+                    <MapPin className="h-3.5 w-3.5" />
+                    {viewing.map_link || (viewing.latitude != null ? 'Event pin' : society.mapLink ? 'Society location' : 'Search the venue')}
+                  </a>,
+                ],
                 ['Category', viewing.category.name],
                 ['Organizer', viewing.organizer_name || '—'],
                 ['Contact', viewing.contact_number || '—'],
@@ -428,8 +520,8 @@ function EventsTable({ onCreate }: { onCreate: boolean }) {
 
 // ---------- Notice form (POST / PUT /user/notices) ----------
 
-type NoticeDraft = NoticeBody;
-const emptyNotice: NoticeDraft = { title: '', body: '', tag: 'general', action: 'draft', email_members: false };
+type NoticeDraft = NoticeBody & { translations: ContentCopies };
+const emptyNotice: NoticeDraft = { title: '', body: '', tag: 'general', action: 'draft', email_members: false, translations: {} };
 
 function NoticeForm({ open, onOpenChange, notice }: { open: boolean; onOpenChange: (open: boolean) => void; notice?: BackendNotice }) {
   const save = useSaveNotice();
@@ -442,7 +534,15 @@ function NoticeForm({ open, onOpenChange, notice }: { open: boolean; onOpenChang
     setErrors({});
     setDraft(
       notice
-        ? { title: notice.title, body: notice.body, tag: notice.tag, action: notice.status === 'published' ? 'publish' : 'draft', email_members: notice.email_members === 1 }
+        ? {
+            title: notice.title,
+            body: notice.body,
+            tag: notice.tag,
+            action: notice.status === 'published' ? 'publish' : 'draft',
+            email_members: notice.email_members === 1,
+            event_id: notice.event_id, // an edit keeps the event it is about
+            translations: notice.translations ?? {},
+          }
         : { ...emptyNotice, tag: tags.some((t) => t.value === 'general') ? 'general' : (tags[0]?.value ?? 'general') },
     );
     // the category list only matters for a new notice's default
@@ -457,7 +557,13 @@ function NoticeForm({ open, onOpenChange, notice }: { open: boolean; onOpenChang
     if (!draft.body.trim()) found.body = 'Write the notice text.';
     setErrors(found);
     if (Object.keys(found).length) return;
-    const body = { ...draft, title: draft.title.trim(), body: draft.body.trim(), email_members: draft.action === 'publish' && draft.email_members };
+    const body = {
+      ...draft,
+      title: draft.title.trim(),
+      body: draft.body.trim(),
+      email_members: draft.action === 'publish' && draft.email_members,
+      translations: cleanCopies(draft.translations, NOTICE_COPY_FIELDS),
+    };
     save.mutate({ notice, body }, { onSuccess: () => onOpenChange(false) });
   };
 
@@ -494,6 +600,7 @@ function NoticeForm({ open, onOpenChange, notice }: { open: boolean; onOpenChang
       <Field label="Notice" error={errors.body}>
         <Textarea value={draft.body} onChange={(e) => set('body', e.target.value)} rows={5} />
       </Field>
+      <TranslationInputs fields={NOTICE_COPY_FIELDS} value={draft.translations} onChange={(v) => set('translations', v)} />
       {/* Only before it is first published: a published notice was already announced */}
       {draft.action === 'publish' && notice?.status !== 'published' ? (
         <EmailShareSwitch checked={!!draft.email_members} onChange={(v) => set('email_members', v)} what="notice" />
@@ -526,6 +633,7 @@ function NoticesTable({ onCreate }: { onCreate: boolean }) {
   const [form, setForm] = useState<{ open: boolean; notice?: BackendNotice }>({ open: false });
   const [viewing, setViewing] = useState<BackendNotice | null>(null);
   const [deleting, setDeleting] = useState<BackendNotice | null>(null);
+  const society = useShareSociety();
 
   useEffect(() => {
     if (onCreate) setForm({ open: true });
@@ -560,6 +668,7 @@ function NoticesTable({ onCreate }: { onCreate: boolean }) {
             onView={() => setViewing(n)}
             onDelete={() => setDeleting(n)}
             more={[
+              { label: 'Share on WhatsApp', icon: MessageCircle, onSelect: () => shareNotice(n, society) },
               { label: 'Download PDF', icon: FileText, onSelect: () => noticePdf(n) },
               n.status === 'published'
                 ? { label: 'Move to draft', icon: EyeOff, onSelect: () => setStatus.mutate({ id: n.id, status: 'draft' }) }
@@ -569,7 +678,7 @@ function NoticesTable({ onCreate }: { onCreate: boolean }) {
         ),
       },
     ],
-    [setStatus],
+    [setStatus, society],
   );
 
   return (
@@ -605,6 +714,9 @@ function NoticesTable({ onCreate }: { onCreate: boolean }) {
         footer={
           viewing ? (
             <>
+              <Button variant="outline" onClick={() => shareNotice(viewing, society)}>
+                <MessageCircle className="h-4 w-4" /> WhatsApp
+              </Button>
               <Button variant="outline" onClick={() => noticePdf(viewing)}>
                 <FileText className="h-4 w-4" /> Download PDF
               </Button>

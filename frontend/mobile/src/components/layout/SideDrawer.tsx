@@ -16,8 +16,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { LOGO } from '../../config';
-import { refreshAppInfo, useAppInfo } from '../../services/appInfo';
+import { refreshAppInfo, societyLogo, societyTitle, useAppInfo } from '../../services/appInfo';
+import { shareApp } from '../../services/shareApp';
 import { canViewExpenses, hasPermission, useAuth } from '../../context/AuthContext';
 import { Ionicons, type IoniconName } from '../../icons';
 import type { SocialNetwork } from '../../api/user';
@@ -115,6 +115,7 @@ function DrawerPanel({ progress, onClose }: { progress: Animated.Value; onClose:
     { label: 'Notice Board', icon: 'megaphone-outline', target: 'NoticeBoard' },
     { label: 'My Donations', icon: 'heart-outline', target: 'MyDonations' },
     { label: 'Member Directory', icon: 'people-outline', target: 'MemberDirectory' },
+    { label: 'My Family', icon: 'home-outline', target: 'Family' },
     { label: 'My Events', icon: 'calendar-number-outline', target: 'MyEvents', hidden: !hasPermission(user, 'events') },
     { label: 'My Notices', icon: 'document-text-outline', target: 'MyNotices', hidden: !hasPermission(user, 'notices') },
     { label: 'Media Approval', icon: 'images-outline', target: 'MediaApproval', hidden: !hasPermission(user, 'media') },
@@ -167,7 +168,7 @@ function DrawerPanel({ progress, onClose }: { progress: Animated.Value; onClose:
       >
         <View style={[styles.header, { paddingTop: insets.top + 20 }]}>
           <View style={styles.logoCircle}>
-            <Image source={LOGO} style={styles.logo} resizeMode="contain" />
+            <Image source={societyLogo(appInfo)} style={styles.logo} resizeMode="contain" />
           </View>
           <Text style={styles.name}>{user?.name ?? t('Guest')}</Text>
           {user ? <Text style={styles.memberType}>{t(user.roleLabel)}</Text> : null}
@@ -188,6 +189,16 @@ function DrawerPanel({ progress, onClose }: { progress: Animated.Value; onClose:
                 <Text style={styles.linkText}>{t(link.label)}</Text>
               </Pressable>
             ))}
+
+          {/* Share App: the society's download link (App Settings) to anyone */}
+          <Pressable
+            onPress={() => onClose(() => shareApp())}
+            style={({ pressed }) => [styles.link, pressed && styles.linkPressed]}
+            accessibilityRole="button"
+          >
+            <Ionicons name="share-social-outline" size={20} color={colors.primary} />
+            <Text style={styles.linkText}>{t('Share App')}</Text>
+          </Pressable>
 
           {social.length ? (
             <View style={styles.social}>
@@ -221,7 +232,7 @@ function DrawerPanel({ progress, onClose }: { progress: Animated.Value; onClose:
           </Pressable>
         </ScrollView>
 
-        <Text style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>{appInfo.society_name_gu}</Text>
+        <Text style={[styles.footer, { paddingBottom: insets.bottom + 16, fontFamily: societyTitle(appInfo).font }]}>{societyTitle(appInfo).name}</Text>
       </Animated.View>
     </View>
   );

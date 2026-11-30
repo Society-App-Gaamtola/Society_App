@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { BadgeCheck, BarChart3, Clock, Download, FileText, Plus, ReceiptText, TrendingUp, Wallet, XCircle } from 'lucide-react';
+import { BadgeCheck, BarChart3, CalendarRange, Clock, Download, FileText, Plus, ReceiptText, TrendingUp, Wallet, XCircle } from 'lucide-react';
 import {
   ConfirmDialog,
   DetailList,
@@ -19,6 +19,7 @@ import {
 } from '@/components/common';
 import { DataTable, type Column } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
+import { usePeriodLabel } from '@/components/PeriodFilter';
 import { Button, Input, NativeSelect } from '@/components/ui/primitives';
 import { DEFAULT_PAGE_SIZE } from '@/config';
 import { useAppSettings, useDeleteExpense, useExpensesPage, useExpenseStatus, useSaveExpense } from '@/hooks/useFinance';
@@ -187,6 +188,7 @@ export default function ExpensesPage() {
   const [viewing, setViewing] = useState<Expense | null>(null);
   const [deleting, setDeleting] = useState<Expense | null>(null);
   const summary = list.data?.summary;
+  const period = usePeriodLabel();
 
   // Receipts carry App Settings' name, phone(s), address and logo
   const s = settings?.settings;
@@ -271,6 +273,56 @@ export default function ExpensesPage() {
     );
   };
 
+  /**
+   * The report of the picked period (a month by default use: Month ‹ November 2026 ›), with the filters on screen:
+   * a summary (income, verified / pending / rejected expenses, net), the verified total per category, then every
+   * expense of the period. Built in the browser from the same list API (client review R3: a dedicated month report)
+   */
+  const onPeriodReport = async (format: ExportFormat) => {
+    const { page, limit, ...filters } = query;
+    const rows = await expensesApi.listAll({ ...filters, sort: 'date', order: 'asc' });
+    const total = (status: string) => rows.filter((e) => e.status === status).reduce((sum, e) => sum + e.amount, 0);
+    const count = (status: string) => rows.filter((e) => e.status === status).length;
+    const verified = total('verified');
+    const income = summary?.income ?? 0;
+    const byCategory = new Map<string, number>();
+    for (const e of rows) {
+      if (e.status === 'verified') byCategory.set(e.category || 'Other', (byCategory.get(e.category || 'Other') ?? 0) + e.amount);
+    }
+    const categories = [...byCategory].sort((a, b) => b[1] - a[1]);
+    await exportTable(
+      {
+        title: `Expense Report - ${period}`,
+        subtitle: `${period} · ${rows.length} entries${query.category ? ` · ${query.category}` : ''}${query.status ? ` · ${expenseStatusLabel(query.status)}` : ''}`,
+        sections: [
+          {
+            title: 'Summary',
+            columns: ['Item', 'Entries', 'Amount (Rs.)'],
+            rows: [
+              ['Income (verified donations)', '-', formatNumber(income)],
+              ['Expenses - verified', count('verified'), formatNumber(verified)],
+              ['Expenses - pending', count('pending'), formatNumber(total('pending'))],
+              ['Expenses - rejected', count('rejected'), formatNumber(total('rejected'))],
+              ['Net (income - verified expenses)', '-', formatNumber(income - verified)],
+            ],
+          },
+          {
+            title: 'Verified Expenses by Category',
+            columns: ['Category', 'Share', 'Amount (Rs.)'],
+            rows: categories.length
+              ? categories.map(([c, amount]) => [c, verified ? `${Math.round((amount / verified) * 1000) / 10}%` : '-', formatNumber(amount)])
+              : [['No verified expenses', '-', formatNumber(0)]],
+          },
+        ],
+        rowsTitle: 'All Expenses',
+        columns: ['Expense No', 'Date', 'Description', 'Paid To', 'Category', 'Amount', 'Mode', 'Status'],
+        rows: rows.map((e) => [recordNo('EXP', e.id), formatDate(e.txn_date), e.description, e.paid_to ?? '', e.category ?? '', formatNumber(e.amount), methodLabel(e.mode), expenseStatusLabel(e.status)]),
+      },
+      `expense-report-${(query.from_date ?? 'all').slice(0, 7)}`,
+      format,
+    );
+  };
+
   return (
     <>
       <PageHeader
@@ -281,6 +333,7 @@ export default function ExpensesPage() {
             <Button onClick={() => setForm({ open: true })}>
               <Plus className="h-4 w-4" /> Add Expense
             </Button>
+            <ExportButton onExport={onPeriodReport} label="Period Report" icon={CalendarRange} disabled={!list.data} />
             <ExportButton onExport={onExport} disabled={!list.data?.pagination.total} />
           </>
         }

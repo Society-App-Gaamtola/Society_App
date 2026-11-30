@@ -152,6 +152,13 @@ export type DirectoryMember = {
 
 // --- Executive events
 
+/**
+ * The Gujarati / Hindi copies of an event's or notice's text, typed by its creator and stored in the database
+ * (content_translations): { gu: { title: '…', description: '…' }, hi: { … } }. A language without a copy shows the
+ * original (English) text
+ */
+export type ContentCopies = Partial<Record<'gu' | 'hi', Record<string, string>>>;
+
 /** The Create Event form, carried to the preview and saved through POST / PUT /user/events */
 export type EventDraft = {
   title: string;
@@ -172,13 +179,22 @@ export type EventDraft = {
   imageUri?: string;
   /** A new event made from an Event Planning plan (the plan is marked "Event Created") */
   planId?: number;
+  /** The venue's full address (optional) */
+  venueAddress?: string;
+  /** The event's own location: a Google Maps link and / or the pin (shared with the event) */
+  mapLink?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  /** The title / description / venue in Gujarati and Hindi */
+  translations?: ContentCopies;
 };
 
 // --- Donations
 
 export type PaymentMode = 'Cash' | 'UPI' | 'Bank Transfer' | 'Cheque';
 export type DonationStatus = 'Verified' | 'Pending' | 'Rejected';
-export type DonationPurpose = 'Festival' | 'Aarti' | 'Cultural' | 'General Fund' | 'Other';
+/** One of the society's donation purposes, as typed in App Settings (Garba, Sandhya Aarti, …) */
+export type DonationPurpose = string;
 
 /** A donation entry from GET /admin/donations (the Donations section), ready to display */
 export type Donation = {

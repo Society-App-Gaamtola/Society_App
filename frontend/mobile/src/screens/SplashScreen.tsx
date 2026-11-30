@@ -3,8 +3,7 @@ import { Animated, Easing, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/types';
-import { LOGO } from '../config';
-import { twoLines, useAppInfo } from '../services/appInfo';
+import { societyLogo, societyTitle, twoLines, useAppInfo } from '../services/appInfo';
 import { common } from '../styles/common';
 import { colors, fonts, spacing, themedStyles } from '../theme';
 import { useAuth } from '../context/AuthContext';
@@ -35,7 +34,8 @@ const riseStyle = (value: Animated.Value) => ({
 
 export default function SplashScreen({ navigation }: Props) {
   const t = useT();
-  const { society_name_gu: societyName } = useAppInfo();
+  const appInfo = useAppInfo();
+  const societyName = societyTitle(appInfo);
   const { user } = useAuth();
   const ornaments = useRef(new Animated.Value(0)).current;
   const logo = useRef(new Animated.Value(0)).current;
@@ -100,7 +100,7 @@ export default function SplashScreen({ navigation }: Props) {
               ]}
             />
             <Animated.Image
-              source={LOGO}
+              source={societyLogo(appInfo)}
               style={[
                 styles.logo,
                 {
@@ -112,8 +112,10 @@ export default function SplashScreen({ navigation }: Props) {
             />
           </View>
 
-          <Animated.Text style={[styles.title, riseStyle(title)]}>{twoLines(societyName)}</Animated.Text>
-          <Animated.Text style={[styles.subtitle, riseStyle(subtitle)]}>{t('Society Cultural Activity App')}</Animated.Text>
+          <Animated.Text style={[styles.title, { fontFamily: societyName.font }, riseStyle(title)]}>{twoLines(societyName.name)}</Animated.Text>
+          <Animated.Text style={[styles.subtitle, riseStyle(subtitle)]}>
+            {societyName.gujarati ? appInfo.society_name : t('Society Cultural Activity App')}
+          </Animated.Text>
           <Animated.View style={[styles.divider, riseStyle(divider)]}>
             <GoldDivider />
           </Animated.View>

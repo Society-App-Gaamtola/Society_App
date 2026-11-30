@@ -9,7 +9,7 @@ import constant from "../../../config/constant.js";
 const {
   eventListSchema, noticeListSchema, saveMediaSchema, mediaListSchema, editMediaSchema,
   notificationListSchema, notificationSettingsSchema, memberListSchema, donationListSchema, donationSchema, donationPaymentSchema,
-  executiveRequestSchema,
+  executiveRequestSchema, familyMemberSchema,
 } = schemas;
 const {
   eventSchema, noticeSchema, reviewSchema, eventStatusSchema, eventFeaturedSchema, noticeStatusSchema, eventPlanSchema, eventPlanListSchema,
@@ -102,5 +102,16 @@ userRoutes.put("/donations/:id/payment", allUsers, middleware.validateJoi(donati
 // Executive Request: the latest request's status, and a new request (members only)
 userRoutes.get("/executive-request", allUsers, userController.getExecutiveRequest);
 userRoutes.post("/executive-request", members, middleware.validateJoi(executiveRequestSchema), userController.createExecutiveRequest);
+
+// My Family (RFP 5A): the member's family, and "Send request" (an invitation to download the app, sent from the phone)
+userRoutes.get("/family-members", allUsers, userController.getFamilyMembers);
+userRoutes.post("/family-members", allUsers, middleware.validateJoi(familyMemberSchema), userController.saveFamilyMember);
+userRoutes.put("/family-members/:id", allUsers, middleware.validateJoi(familyMemberSchema), userController.saveFamilyMember);
+userRoutes.delete("/family-members/:id", allUsers, userController.deleteFamilyMember);
+userRoutes.put("/family-members/:id/invite", allUsers, userController.inviteFamilyMember);
+
+// Ads Campaigns (panel): the ads running today for the Home banner, and a click on one
+userRoutes.get("/ads", allUsers, userController.getAds);
+userRoutes.post("/ads/:id/click", allUsers, userController.clickAd);
 
 export default userRoutes;

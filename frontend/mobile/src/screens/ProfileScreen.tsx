@@ -6,7 +6,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import type { ProfileStackParamList, RootStackParamList } from '../navigation/types';
 import { colors, fonts, PRIMARY_GRADIENT, tones, themedStyles } from '../theme';
 import { canViewExpenses, useAuth } from '../context/AuthContext';
-import { useAppInfo } from '../services/appInfo';
+import { societyTitle, useAppInfo } from '../services/appInfo';
+import { shareApp } from '../services/shareApp';
 import { Ionicons, type IoniconName } from '../icons';
 import { surface } from '../styles/common';
 import { MONTHS } from '../utils/date';
@@ -66,7 +67,7 @@ function InfoRow({ icon, label, value, badge, locked, onPress }: InfoRowProps) {
 
 export default function ProfileScreen() {
   const t = useT();
-  const { society_name_gu: societyNameGu } = useAppInfo();
+  const societyName = societyTitle(useAppInfo());
   const navigation = useNavigation<Nav>();
   const { user, signOut, refreshUser } = useAuth();
   const language = useLanguage();
@@ -133,6 +134,22 @@ export default function ProfileScreen() {
   }));
 
   const societyItems: MenuItem[] = [
+    {
+      key: 'family',
+      label: 'My Family',
+      hint: 'Family members and app invitations',
+      icon: 'people-outline',
+      tone: tones.info,
+      onPress: () => navigation.navigate('Family'),
+    },
+    {
+      key: 'share',
+      label: 'Share App',
+      hint: 'Send the download link',
+      icon: 'share-social-outline',
+      tone: tones.success,
+      onPress: () => shareApp(),
+    },
     {
       key: 'donations',
       label: 'My Donations',
@@ -279,7 +296,7 @@ export default function ProfileScreen() {
           <Text style={styles.logoutText}>{t('Logout')}</Text>
         </Pressable>
 
-        <Text style={styles.footer}>{societyNameGu}</Text>
+        <Text style={[styles.footer, { fontFamily: societyName.font }]}>{societyName.name}</Text>
 
       </ScrollView>
     </View>

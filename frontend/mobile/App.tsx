@@ -22,6 +22,7 @@ import type { AuthUser } from './src/types';
 import { AuthProvider } from './src/context/AuthContext';
 import { common } from './src/styles/common';
 import AppErrorBoundary from './src/components/layout/AppErrorBoundary';
+import { configurePush, listenForPushTaps } from './src/services/push';
 
 ExpoSplashScreen.preventAutoHideAsync();
 
@@ -41,6 +42,12 @@ export default function App() {
 
   const [savedDataReady, setSavedDataReady] = useState(false);
   const [savedUser, setSavedUser] = useState<AuthUser | null>(null);
+
+  // Push notifications: shown while the app is open, and a tap opens its event / notice (services/push.ts)
+  useEffect(() => {
+    configurePush();
+    return listenForPushTaps();
+  }, []);
 
   useEffect(() => {
     Promise.all([loadSavedLanguage(), loadSavedTheme(), restoreSession(), loadSavedAppInfo()])

@@ -4,8 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../navigation/types';
-import { LOGO } from '../../config';
-import { twoLines, useAppInfo } from '../../services/appInfo';
+import { societyLogo, societyTitle, twoLines, useAppInfo } from '../../services/appInfo';
 import { colors, fonts, setThemeMode, themedStyles, useThemeMode } from '../../theme';
 import { Ionicons } from '../../icons';
 import { useSideDrawer } from './SideDrawer';
@@ -28,8 +27,9 @@ const iconNames = {
 } as const;
 
 export default function AppHeader({ leftType = 'menu', rightIcons = [], onRightPress }: Props) {
-  // App Settings' Gujarati name (saved on the phone, refreshed from the server)
-  const { society_name_gu: societyName } = useAppInfo();
+  // App Settings' name and logo (saved on the phone, refreshed from the server)
+  const appInfo = useAppInfo();
+  const title = societyTitle(appInfo);
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const isFocused = useIsFocused();
@@ -66,10 +66,10 @@ export default function AppHeader({ leftType = 'menu', rightIcons = [], onRightP
             <Ionicons name={leftType === 'back' ? 'arrow-back' : 'menu'} size={24} color={colors.white} />
           </Pressable>
           <View style={styles.logoCircle}>
-            <Image source={LOGO} style={styles.logo} resizeMode="contain" />
+            <Image source={societyLogo(appInfo)} style={styles.logo} resizeMode="contain" />
           </View>
-          <Text style={styles.title} numberOfLines={2}>
-            {twoLines(societyName)}
+          <Text style={[styles.title, { fontFamily: title.font }]} numberOfLines={2}>
+            {twoLines(title.name)}
           </Text>
         </View>
 

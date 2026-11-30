@@ -4,6 +4,7 @@ import query from "../../../config/dbHelper.js";
 import constant from "../../../config/constant.js";
 import common from "../../../config/common.js";
 import middleware from "../../../middleware/middleware.js";
+import { listFamily } from "./userModule.js";
 
 // Admin panel APIs (/api/v1/admin). Who may call each one is checked in adminRoute.js
 const {
@@ -14,6 +15,29 @@ const { routeId } = common;
 
 // Sort choices of the members list → SQL. Only these columns can be used (never text from the request)
 const MEMBER_SORT_SQL = { name: "u.full_name", joined: "u.created_at", member_code: "u.member_code" };
+
+// ---------- Ads Campaigns ----------
+
+// state = live (active, running today) | scheduled (active, starts later) | ended (past its end date) | paused
+const AD_COLUMNS = `a.id, a.title, a.sponsor_name, a.image_url, a.link_url, TO_CHAR(a.start_date, 'YYYY-MM-DD') AS start_date,
+    TO_CHAR(a.end_date, 'YYYY-MM-DD') AS end_date, a.status, a.sort_order, a.views::int AS views, a.clicks::int AS clicks,
+    CASE WHEN a.status = 'paused' THEN 'paused' WHEN a.end_date < CURRENT_DATE THEN 'ended'
+         WHEN a.start_date > CURRENT_DATE THEN 'scheduled' ELSE 'live' END AS state,
+    a.created_at, a.updated_at`;
+// The status filter / tab counts of GET /admin/ads (SQL from code, never from the request)
+const AD_STATE_SQL = {
+    active: "a.status = 'active'",
+    paused: "a.status = 'paused'",
+    live: "(a.status = 'active' AND CURRENT_DATE BETWEEN a.start_date AND a.end_date)",
+    scheduled: "(a.status = 'active' AND a.start_date > CURRENT_DATE)",
+    ended: "a.end_date < CURRENT_DATE",
+};
+const AD_SORT_SQL = { start: "a.start_date", end: "a.end_date", views: "a.views", clicks: "a.clicks" };
+const adOut = (ad) => ({ ...ad, image_url: common.mediaUrl(ad.image_url) });
+const findAd = async (id) => {
+    const [rows] = await db.query(`SELECT ${AD_COLUMNS} FROM ad_campaigns a WHERE a.id = ? AND a.is_deleted = 0`, [id]);
+    return rows[0] ? adOut(rows[0]) : null;
+};
 
 // ---------- Finance helpers ----------
 
@@ -86,6 +110,7 @@ const transactionsUnion = (filters) => {
 
 // Event categories from the Settings screen: [{ id?, name }]. Kept ids stay, others are hidden (is_active = 0, so
 // their events keep them); items without an id are added with a code made from the name
+// Returns every item's code, in the list's order (for their Gujarati / Hindi names)
 const syncEventCategories = async (items, tx) => {
     const keepIds = items.filter((c) => c.id).map((c) => c.id);
     await tx.query(
@@ -94,12 +119,43 @@ const syncEventCategories = async (items, tx) => {
     );
     const [[{ next }]] = await tx.query("SELECT COALESCE(MAX(sort_order), 0) + 1 AS next FROM event_categories");
     let order = next;
-    for (const { name } of items.filter((c) => !c.id)) {
-        const base = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 24) || "category";
+    const [kept] = await tx.query("SELECT id, code FROM event_categories WHERE id = ANY(?::bigint[])", [keepIds]);
+    const codes = [];
+    for (const item of items) {
+        if (item.id) {
+            codes.push(kept.find((r) => Number(r.id) === item.id)?.code);
+            continue;
+        }
+        const base = item.name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 24) || "category";
         const [taken] = await tx.query("SELECT code FROM event_categories WHERE code LIKE ?", [`${base}%`]);
         const code = taken.some((r) => r.code === base) ? `${base}_${taken.length + 1}` : base;
-        await query.insertQuery("event_categories", { code, name, color: constant.DEFAULT_CATEGORY_COLOR, sort_order: order++ }, "", tx);
+        await query.insertQuery("event_categories", { code, name: item.name, color: constant.DEFAULT_CATEGORY_COLOR, sort_order: order++ }, "", tx);
+        codes.push(code);
     }
+    return codes;
+};
+
+// The Gujarati / Hindi names of the categories (App Settings → category_translations). `sent` replaces the notice /
+// donation / expense kinds it has; the event kind comes from the event_categories list (gu / hi on each, by code).
+// Names with neither copy are dropped
+const categoryCopies = (current = {}, sent = {}, eventItems = null, eventCodes = []) => {
+    const clean = (names = {}) => Object.fromEntries(
+        Object.entries(names)
+            .map(([key, copy]) => [key, { gu: copy?.gu?.trim() || "", hi: copy?.hi?.trim() || "" }])
+            .filter(([, copy]) => copy.gu || copy.hi),
+    );
+    const next = { ...current };
+    for (const kind of ["notice", "donation", "expense"]) {
+        if (sent[kind]) next[kind] = clean(sent[kind]);
+    }
+    if (eventItems) {
+        const event = { ...(current.event ?? {}) };
+        eventItems.forEach((item, i) => {
+            if (eventCodes[i]) event[eventCodes[i]] = { gu: item.gu ?? "", hi: item.hi ?? "" };
+        });
+        next.event = clean(event);
+    }
+    return next;
 };
 
 // The society's UPI details for the members' Donate screen: one active row (null switches it off)
@@ -463,7 +519,7 @@ const adminModule = {
             const id = routeId(request);
             if (!id) return middleware.sendError(res, "rest_member_not_found");
 
-            const [{ members }, [[summary]], [recent]] = await Promise.all([
+            const [{ members }, [[summary]], [recent], family_members] = await Promise.all([
                 this.listMembers({ filters: { id }, limit: 1, withTotal: false }),
                 db.query(
                     `SELECT COUNT(*) AS count, COALESCE(SUM(amount), 0) AS total
@@ -476,6 +532,7 @@ const adminModule = {
                      ORDER BY created_at DESC, id DESC LIMIT ?`,
                     [id, constant.MEMBER_RECENT_DONATIONS],
                 ),
+                listFamily(id), // My Family in the app (RFP 5A)
             ]);
             if (!members[0]) return middleware.sendError(res, "rest_member_not_found");
 
@@ -486,6 +543,7 @@ const adminModule = {
                     confirmed_total: money(summary.total),
                     recent: recent.map((d) => ({ ...d, amount: money(d.amount) })),
                 },
+                family_members,
             });
         } catch (error) {
             return middleware.sendServerError(res, "adminGetMemberDetails", error);
@@ -1191,7 +1249,13 @@ const adminModule = {
         ]);
         return {
             settings: { ...settings, logo_url: common.mediaUrl(settings.logo_url) },
-            event_categories: categories.map((c) => ({ ...c, name: common.translate(lang, `category_${c.code}`, c.name) })),
+            // gu / hi: the names typed in App Settings (category_translations.event, by code)
+            event_categories: categories.map((c) => ({
+                ...c,
+                name: common.translate(lang, `category_${c.code}`, c.name),
+                gu: settings.category_translations?.event?.[c.code]?.gu ?? "",
+                hi: settings.category_translations?.event?.[c.code]?.hi ?? "",
+            })),
             upi: upiRows[0] ? { ...upiRows[0], qr_image_url: common.mediaUrl(upiRows[0].qr_image_url) } : null,
         };
     },
@@ -1273,19 +1337,119 @@ const adminModule = {
     // added, categories left out are hidden (their events keep them). upi = the Donate screen's UPI details (null = none)
     async saveAppSettings(request, res) {
         try {
-            const { event_categories, upi, ...settings } = request.body;
+            const { event_categories, upi, category_translations, ...settings } = request.body;
             for (const url of [settings.logo_url, upi?.qr_image_url]) {
                 if (url && !common.isInMediaFolder(url, "branding")) return middleware.sendError(res, "rest_invalid_media_folder");
             }
 
+            const current = (await common.getSettings()).category_translations;
             await db.transaction(async (tx) => {
+                const eventCodes = event_categories ? await syncEventCategories(event_categories, tx) : [];
+                if (category_translations || event_categories) {
+                    settings.category_translations = categoryCopies(current, category_translations, event_categories, eventCodes);
+                }
                 await common.saveSettings(settings, tx);
-                if (event_categories) await syncEventCategories(event_categories, tx);
                 if (upi !== undefined) await saveUpi(upi, request.loginUser.id, tx);
             });
             return middleware.sendSuccess(res, "rest_settings_saved", await this.settingsData(request.lang));
         } catch (error) {
             return middleware.sendServerError(res, "saveAppSettings", error);
+        }
+    },
+
+    // ---------- Ads Campaigns (a banner on the app's Home screen: GET /user/ads) ----------
+
+    // GET /admin/ads?page=&limit=&search=&status=&sort=&order= → { ads, counts, pagination }.
+    // status: active / paused (as saved), live (active and running today), scheduled (active, starts later),
+    // ended (past its end date). counts: every tab with the search, for the panel's tabs (one query)
+    async getAds(request, res) {
+        try {
+            const { page, limit, search, status, sort, order } = request.body;
+            const where = ["a.is_deleted = 0"];
+            const params = [];
+            if (search) {
+                where.push("(a.title ILIKE ? OR a.sponsor_name ILIKE ?)");
+                params.push(common.likeText(search), common.likeText(search));
+            }
+            const searchWhere = where.join(" AND ");
+            const searchParams = [...params];
+            if (status) {
+                where.push(AD_STATE_SQL[status]);
+            }
+            const from = `FROM ad_campaigns a WHERE ${where.join(" AND ")}`;
+            const [{ rows, pagination }, [[counts]]] = await Promise.all([
+                query.fetchPage(
+                    `SELECT ${AD_COLUMNS} ${from} ORDER BY ${AD_SORT_SQL[sort] ?? "a.start_date"} ${order === "asc" ? "ASC" : "DESC"}, a.id DESC`,
+                    `SELECT COUNT(*)::int AS total ${from}`,
+                    params,
+                    { page, limit },
+                ),
+                db.query(
+                    `SELECT COUNT(*)::int AS "all",
+                        ${Object.entries(AD_STATE_SQL).map(([key, sql]) => `COUNT(*) FILTER (WHERE ${sql})::int AS ${key}`).join(", ")}
+                     FROM ad_campaigns a WHERE ${searchWhere}`,
+                    searchParams,
+                ),
+            ]);
+            return middleware.sendSuccess(res, "rest_keywords_success", { ads: rows.map(adOut), counts, pagination });
+        } catch (error) {
+            return middleware.sendServerError(res, "adminGetAds", error);
+        }
+    },
+
+    // POST /admin/ads and PUT /admin/ads/:id. The banner must be in the Cloudinary ads/ folder
+    async saveAd(request, res) {
+        try {
+            const editing = !!request.params.id;
+            const id = editing ? routeId(request) : null;
+            if (editing && !(id && (await findAd(id)))) return middleware.sendError(res, "rest_ad_not_found");
+
+            const { title, sponsor_name, image_url, link_url, start_date, end_date, status, sort_order } = request.body;
+            if (!common.isInMediaFolder(image_url, "ad")) return middleware.sendError(res, "rest_invalid_media_folder");
+            const data = {
+                title,
+                sponsor_name: sponsor_name || null,
+                image_url,
+                link_url: link_url || null,
+                start_date,
+                end_date,
+                status,
+                sort_order,
+            };
+            let adId = id;
+            if (editing) {
+                await query.updateQuery("ad_campaigns", data, "id = ?", [id]);
+            } else {
+                const [result] = await query.insertQuery("ad_campaigns", { ...data, created_by: request.loginUser.id });
+                adId = result.insertId;
+            }
+            return middleware.sendSuccess(res, editing ? "rest_ad_updated" : "rest_ad_saved", { ad: await findAd(adId) });
+        } catch (error) {
+            return middleware.sendServerError(res, "saveAd", error);
+        }
+    },
+
+    // PUT /admin/ads/:id/status: active (shown while its dates run) or paused (hidden)
+    async setAdStatus(request, res) {
+        try {
+            const id = routeId(request);
+            if (!(id && (await findAd(id)))) return middleware.sendError(res, "rest_ad_not_found");
+            await query.updateQuery("ad_campaigns", { status: request.body.status }, "id = ?", [id]);
+            return middleware.sendSuccess(res, "rest_ad_status_changed", { ad: await findAd(id) });
+        } catch (error) {
+            return middleware.sendServerError(res, "setAdStatus", error);
+        }
+    },
+
+    // DELETE /admin/ads/:id: soft delete (the Cloudinary banner stays)
+    async deleteAd(request, res) {
+        try {
+            const id = routeId(request);
+            if (!(id && (await findAd(id)))) return middleware.sendError(res, "rest_ad_not_found");
+            await query.updateQuery("ad_campaigns", { is_deleted: 1 }, "id = ?", [id]);
+            return middleware.sendSuccess(res, "rest_ad_deleted");
+        } catch (error) {
+            return middleware.sendServerError(res, "deleteAd", error);
         }
     },
 };

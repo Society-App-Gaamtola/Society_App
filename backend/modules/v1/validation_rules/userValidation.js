@@ -129,7 +129,17 @@ const executiveRequestSchema = Joi.object({
   payment_proof_url: mediaUrl.allow("", null),
 });
 
+// My Family (RFP 5A): name + relation; date of birth and mobile optional (the mobile is where the invitation goes)
+const familyMemberSchema = Joi.object({
+  name: Joi.string().trim().min(2).max(constant.FAMILY_NAME_MAX_LENGTH).required(),
+  relation: Joi.string().valid(...constant.FAMILY_RELATIONS).required(),
+  date_of_birth: Joi.date().iso().max("now").raw().allow(null, ""),
+  country_code: Joi.string().trim().pattern(/^\+\d{1,4}$/).default(constant.DEFAULT_COUNTRY_CODE),
+  mobile_number: Joi.string().trim().pattern(/^\d{7,15}$/).allow(null, ""),
+});
+
 export default {
+  familyMemberSchema,
   eventListSchema,
   noticeListSchema,
   saveMediaSchema,

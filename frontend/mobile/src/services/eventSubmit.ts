@@ -1,6 +1,7 @@
 import { createEvent, updateEvent, type ApiExecEvent, type EventBody } from '../api/executive';
 import type { EventDraft } from '../types';
 import { mediaFolder, uploadMedia } from './media';
+import { cleanCopies } from '../components/form/TranslationFields';
 
 /** An event from the API as a form draft (edit / duplicate) */
 export const toEventDraft = (e: ApiExecEvent): EventDraft => ({
@@ -15,7 +16,15 @@ export const toEventDraft = (e: ApiExecEvent): EventDraft => ({
   contact: e.contact_number ?? '',
   description: e.description ?? '',
   imageUri: e.poster_url ?? e.images[0] ?? undefined,
+  venueAddress: e.venue_address ?? '',
+  mapLink: e.map_link ?? '',
+  latitude: e.latitude,
+  longitude: e.longitude,
+  translations: e.translations ?? {},
 });
+
+/** The event's text fields that have Gujarati / Hindi copies (backend constant.TRANSLATABLE.event) */
+export const EVENT_COPY_FIELDS = ['title', 'description', 'venue_name', 'venue_address'].map((key) => ({ key }));
 
 /**
  * Saves the event: a photo picked on the phone is uploaded to Cloudinary first (events/<yyyy>/<mm>), then the event
@@ -40,6 +49,12 @@ export async function submitEvent(
     end_date: draft.endDay ?? null,
     start_time: draft.time,
     venue_name: draft.venue,
+    venue_address: draft.venueAddress || null,
+    // The event's own location, shared with it (WhatsApp, Event Details map)
+    map_link: draft.mapLink || null,
+    latitude: draft.latitude ?? null,
+    longitude: draft.longitude ?? null,
+    translations: draft.translations ? cleanCopies(draft.translations, EVENT_COPY_FIELDS) : undefined,
     organizer_name: draft.organizer,
     contact_number: draft.contact,
     poster_url: poster,

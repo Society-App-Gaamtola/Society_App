@@ -17,6 +17,7 @@ import {
   Loader2,
   LogOut,
   Megaphone,
+  MonitorPlay,
   Menu,
   ReceiptText,
   Search,
@@ -32,6 +33,7 @@ import { ChangePasswordDialog } from './forms/ChangePasswordDialog';
 import { useMyProfile } from '@/hooks/useAccount';
 import { useLogout } from '@/hooks/useLogout';
 import { setSociety } from '@/lib/exporters';
+import { saveBrand } from '@/lib/brand';
 import { cn } from '@/lib/utils';
 import { PageSkeleton } from './common';
 import { LoadingBar } from './LoadingBar';
@@ -47,6 +49,7 @@ const NAV = [
   { href: '/expenses', label: 'Expenses', icon: ReceiptText },
   { href: '/reports', label: 'Financial Reports', icon: BarChart3 },
   { href: '/media', label: 'Media Approval', icon: ImageIcon },
+  { href: '/ads', label: 'Ads Campaigns', icon: MonitorPlay },
   { href: '/settings', label: 'App Settings', icon: Settings },
 ];
 
@@ -104,10 +107,12 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
   const { data } = useAppSettings();
   const settings = data?.settings;
   // PDFs (tables, reports, receipts) carry the society's name, logo, phone and address from App Settings
-  useEffect(
-    () => setSociety({ name: settings?.society_name, phone: settings?.phone, address: settings?.address, logoUrl: settings?.logo_url }),
-    [settings?.society_name, settings?.phone, settings?.address, settings?.logo_url],
-  );
+  const nameGu = settings?.show_gujarati_name !== false ? settings?.society_name_gu || null : null;
+  useEffect(() => {
+    setSociety({ name: settings?.society_name, nameGu, phone: settings?.phone, address: settings?.address, logoUrl: settings?.logo_url });
+    // The login page (before any settings call) shows the last names and logo seen here
+    if (settings) saveBrand({ name: settings.society_name, nameGu, logoUrl: settings.logo_url });
+  }, [settings, nameGu]);
 
   // Searches the list on screen: keeps the open tab and filters (?tab=…), goes back to page 1
   const onSearch = (e: FormEvent) => {

@@ -1,14 +1,35 @@
 import type { jsPDF as JsPdf } from 'jspdf';
 import { amountInWords, formatDate, formatDateTime, monthName, nowLocal, recordNo } from './utils';
 
-/** One table to export: the same shape for Excel and PDF, on every screen */
-export type ExportTable = { title: string; subtitle?: string; columns: string[]; rows: (string | number)[][] };
+/** A small table printed before the main one (a report's summary, its category totals …) */
+export type ExportSection = { title: string; columns: string[]; rows: (string | number)[][] };
+/**
+ * One table to export: the same shape for Excel and PDF, on every screen. `sections` (optional) come first, each
+ * with its own heading; the main table then gets the heading `rowsTitle`
+ */
+export type ExportTable = {
+  title: string;
+  subtitle?: string;
+  columns: string[];
+  rows: (string | number)[][];
+  sections?: ExportSection[];
+  rowsTitle?: string;
+};
 export type ExportFormat = 'excel' | 'pdf';
 
 const DEFAULT_SOCIETY = 'Shri Gamtola Yuvak Mitra Mandal';
 
-/** The society on a PDF: App Settings' name, phone(s), address and logo */
-export type ReceiptSociety = { name?: string | null; phone?: string | null; address?: string | null; logoUrl?: string | null };
+/**
+ * The society on a PDF: App Settings' name, phone(s), address and logo. nameGu: the Gujarati name, printed above the
+ * English one (only when App Settings → "Show Gujarati name" is on)
+ */
+export type ReceiptSociety = {
+  name?: string | null;
+  nameGu?: string | null;
+  phone?: string | null;
+  address?: string | null;
+  logoUrl?: string | null;
+};
 
 /** The society on every PDF (header, contact, footer): App Settings, set by AdminShell once the settings load */
 let currentSociety: ReceiptSociety = {};
@@ -18,6 +39,7 @@ export function setSociety(society: ReceiptSociety) {
 /** A receipt's own society details, else App Settings' (AdminShell) */
 const societyOf = (society: ReceiptSociety = {}): ReceiptSociety => ({
   name: society.name?.trim() || currentSociety.name?.trim() || DEFAULT_SOCIETY,
+  nameGu: society.nameGu === undefined ? currentSociety.nameGu : society.nameGu,
   phone: society.phone ?? currentSociety.phone,
   address: society.address ?? currentSociety.address,
   logoUrl: society.logoUrl ?? currentSociety.logoUrl,
@@ -36,9 +58,19 @@ const PDF_PORTRAIT_MAX_COLUMNS = 6;
 const FOOTER_SPACE = 26;
 
 /** Excel file. The library is heavy, so it loads on the first export only. */
-export async function exportExcel({ title, subtitle, columns, rows }: ExportTable, fileName: string) {
+export async function exportExcel({ title, subtitle, columns, rows, sections = [], rowsTitle }: ExportTable, fileName: string) {
   const XLSX = await import('xlsx');
-  const sheet = XLSX.utils.aoa_to_sheet([[title], ...(subtitle ? [[subtitle]] : []), [], columns, ...rows]);
+  // Sections first (heading, columns, rows, a blank line), then the main table
+  const before = sections.flatMap((sec) => [[sec.title], sec.columns, ...sec.rows, []]);
+  const sheet = XLSX.utils.aoa_to_sheet([
+    [title],
+    ...(subtitle ? [[subtitle]] : []),
+    [],
+    ...before,
+    ...(sections.length && rowsTitle ? [[rowsTitle]] : []),
+    columns,
+    ...rows,
+  ]);
   const book = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(book, sheet, 'Report');
   XLSX.writeFile(book, `${fileName}.xlsx`);
@@ -94,6 +126,38 @@ async function logoData(url?: string | null) {
   }
   return null;
 }
+
+/**
+ * The Gujarati name as a PNG (drawn by the browser, which joins Gujarati letters correctly; jsPDF's own fonts have
+ * no Gujarati) in the panel's Noto Serif Gujarati, maroon. null without a name or a canvas
+ */
+const GU_NAME_PX = 56;
+async function gujaratiNameImage(text?: string | null) {
+  const name = text?.trim();
+  if (!name || typeof document === 'undefined') return null;
+  try {
+    const family = getComputedStyle(document.body).getPropertyValue('--font-gujarati').trim();
+    const font = `bold ${GU_NAME_PX}px ${family ? `${family}, ` : ''}serif`;
+    await document.fonts?.load(font, name).catch(() => undefined);
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.font = font;
+    canvas.width = Math.ceil(ctx.measureText(name).width) + 8;
+    canvas.height = Math.ceil(GU_NAME_PX * 1.6);
+    ctx.font = font; // a resized canvas forgets it
+    ctx.fillStyle = `rgb(${MAROON.join(',')})`;
+    ctx.textBaseline = 'middle';
+    ctx.fillText(name, 4, canvas.height / 2);
+    return { data: canvas.toDataURL('image/png'), ratio: canvas.width / canvas.height };
+  } catch {
+    return null;
+  }
+}
+type NameImage = Awaited<ReturnType<typeof gujaratiNameImage>>;
+
+/** The logo and the Gujarati name image of a PDF, loaded together */
+const brandImages = (society: ReceiptSociety) => Promise.all([logoData(society.logoUrl), gujaratiNameImage(society.nameGu)]);
 
 /** A long name on two lines: broken at the last space before the middle ("Shri Gamtoda / Yuvak Mitra Mandal") */
 const twoLines = (text: string) => {
@@ -151,8 +215,11 @@ function pdfKit(doc: JsPdf, society: ReceiptSociety) {
     write(label, 19, at + 4.8, { size: 8, style: 'bold', color: [255, 255, 255] });
   };
 
-  /** Band, logo, society name (maroon, two lines when long) + the title, contact on the right, a line. Returns its bottom */
-  const header = (title: string, logo: string | null) => {
+  /**
+   * Band, logo, the Gujarati name (if shown), the society name (maroon, two lines when long) + the title, contact on
+   * the right, a line. Returns its bottom
+   */
+  const header = (title: string, logo: string | null, guName: NameImage = null) => {
     band();
     if (logo) {
       try {
@@ -161,9 +228,20 @@ function pdfKit(doc: JsPdf, society: ReceiptSociety) {
         // a logo jsPDF can't read: the PDF is still made
       }
     }
+    // The Gujarati name on top (7 mm high, at most 80 mm wide), the English name under it
+    let top = 27;
+    if (guName) {
+      const h = Math.min(8, 80 / guName.ratio);
+      try {
+        doc.addImage(guName.data, 'PNG', 45, 17, h * guName.ratio, h, undefined, 'FAST');
+        top += h;
+      } catch {
+        // drawn without it
+      }
+    }
     const nameLines = width(name, 17, 'bold') > 74 ? twoLines(name) : [name];
-    nameLines.forEach((line, i) => write(line, 46, 27 + i * 7, { size: 17, style: 'bold', color: MAROON }));
-    const titleY = 27 + (nameLines.length - 1) * 7 + 6;
+    nameLines.forEach((line, i) => write(line, 46, top + i * 7, { size: 17, style: 'bold', color: MAROON }));
+    const titleY = top + (nameLines.length - 1) * 7 + 6;
     write(title, 46, titleY, { size: 9.5, color: GREY });
 
     let right = 22;
@@ -258,15 +336,15 @@ function pdfKit(doc: JsPdf, society: ReceiptSociety) {
  * and "Page x of y". Built in the browser (no server work).
  * jsPDF's built-in font has no ₹ sign, so pass amounts as plain numbers (formatNumber).
  */
-export async function exportPdf({ title, subtitle, columns, rows }: ExportTable, fileName: string) {
+export async function exportPdf({ title, subtitle, columns, rows, sections = [], rowsTitle }: ExportTable, fileName: string) {
   const society = societyOf();
-  const [{ jsPDF }, { autoTable }, logo] = await Promise.all([import('jspdf'), import('jspdf-autotable'), logoData(society.logoUrl)]);
+  const [{ jsPDF }, { autoTable }, [logo, guName]] = await Promise.all([import('jspdf'), import('jspdf-autotable'), brandImages(society)]);
   const doc = new jsPDF({ orientation: columns.length > PDF_PORTRAIT_MAX_COLUMNS ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
   const k = pdfKit(doc, society);
   const { W, H, write, width, wrap, dashed } = k;
   const exported = formatDateTime(nowLocal());
 
-  let y = k.header(title, logo) + 8;
+  let y = k.header(title, logo, guName) + 8;
 
   // Box: society / report, filters / records, date / pages (filled in at the end)
   const filtersLabel = 'Filters -';
@@ -288,6 +366,37 @@ export async function exportPdf({ title, subtitle, columns, rows }: ExportTable,
   write(exported, 20 + width('Date - ', 10), dateRow, { size: 10, style: 'bold' });
   y = boxTop + boxHeight + 8;
 
+  const lastY = () => (doc as JsPdf & { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ?? y;
+  /** A table's heading (bold, maroon), on a new page when there is no room for it and a few rows */
+  const heading = (text: string) => {
+    if (y + 24 > H - FOOTER_SPACE) {
+      doc.addPage();
+      k.band();
+      y = 22;
+    }
+    write(text, 14, y + 1, { size: 11, style: 'bold', color: MAROON });
+    y += 4;
+  };
+  // The report's own small tables (summary, categories …) before the main one; the last column holds the amounts
+  for (const sec of sections) {
+    heading(sec.title);
+    autoTable(doc, {
+      head: [sec.columns],
+      body: sec.rows.map((row) => row.map((cell) => String(cell ?? ''))),
+      startY: y,
+      theme: 'plain',
+      margin: { top: 20, left: 14, right: 14, bottom: FOOTER_SPACE },
+      styles: { font: 'helvetica', fontSize: 9, cellPadding: 2.2, textColor: DARK, lineColor: LINE, lineWidth: { bottom: 0.15 } },
+      headStyles: { fillColor: PANEL, textColor: DARK, fontStyle: 'bold', lineWidth: { bottom: 0.3 } },
+      columnStyles: { [sec.columns.length - 1]: { halign: 'right' } },
+      didDrawPage: (data) => {
+        if (data.pageNumber > 1) k.band();
+      },
+    });
+    y = lastY() + 8;
+  }
+  if (sections.length && rowsTitle) heading(rowsTitle);
+
   autoTable(doc, {
     head: [columns],
     body: rows.map((row) => row.map((cell) => String(cell ?? ''))),
@@ -303,7 +412,7 @@ export async function exportPdf({ title, subtitle, columns, rows }: ExportTable,
   });
 
   // Note panel after the table (on a new page when it doesn't fit)
-  const tableEnd = (doc as JsPdf & { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ?? y;
+  const tableEnd = lastY();
   let noteTop = tableEnd + 8;
   if (noteTop + 40 > H - FOOTER_SPACE) {
     doc.addPage();
@@ -380,7 +489,7 @@ type ReceiptLayout = InfoBox & {
  */
 async function receiptPdf(r: ReceiptLayout) {
   const society = societyOf(r.society);
-  const [{ jsPDF }, logo] = await Promise.all([import('jspdf'), logoData(society.logoUrl)]);
+  const [{ jsPDF }, [logo, guName]] = await Promise.all([import('jspdf'), brandImages(society)]);
   const doc = new jsPDF({ format: 'a4', unit: 'mm' });
   const k = pdfKit(doc, society);
   const { write, width, wrap, dashed } = k;
@@ -397,7 +506,7 @@ async function receiptPdf(r: ReceiptLayout) {
     write(value, 190, y, { size, style: opts.valueStyle ?? style, color: opts.valueColor ?? color, align: 'right' });
   };
 
-  let y = k.header(r.title, logo);
+  let y = k.header(r.title, logo, guName);
 
   // Greeting
   y += 10;
@@ -550,12 +659,12 @@ type DocumentLayout = InfoBox & {
 /** An event or notice on A4: the receipt's header, greeting and box, the item with its text, Details + Note, footer */
 async function documentPdf(d: DocumentLayout) {
   const society = societyOf();
-  const [{ jsPDF }, logo] = await Promise.all([import('jspdf'), logoData(society.logoUrl)]);
+  const [{ jsPDF }, [logo, guName]] = await Promise.all([import('jspdf'), brandImages(society)]);
   const doc = new jsPDF({ format: 'a4', unit: 'mm' });
   const k = pdfKit(doc, society);
   const { W, H, write, width, wrap, dashed } = k;
 
-  let y = k.header(d.title, logo) + 10;
+  let y = k.header(d.title, logo, guName) + 10;
   write(d.greeting, 20, y, { size: 10.5 });
   const intro = wrap(d.intro, 10, W - 40);
   write(intro, 20, (y += 8), { size: 10 });
