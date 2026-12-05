@@ -12,6 +12,16 @@
       "env": {
         "EXPO_PUBLIC_API_URL": "https://society-app-sg.onrender.com/api/v1"
       }
+    },
+    "production": {
+      "environment": "production",
+      "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://society-app-sg.onrender.com/api/v1"
+      }
     }
   }
 }

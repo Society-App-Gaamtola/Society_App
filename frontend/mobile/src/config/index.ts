@@ -8,7 +8,7 @@ export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:5020
 export const API_KEY = process.env.EXPO_PUBLIC_API_KEY ?? '';
 
 /** Defaults until App Settings' names arrive (services/appInfo.ts → useAppInfo / getSocietyInfo) */
-export const SOCIETY_NAME = 'Shri Gamtola Yuvak Mitra Mandal';
+export const SOCIETY_NAME = 'Shri Gaamtoda Yuvak Mitra Mandal';
 export const SOCIETY_NAME_GU = 'શ્રી ગામટોળા યુવક મિત્ર મંડળ';
 
 export const LOGO = require('../../assets/logo.png');

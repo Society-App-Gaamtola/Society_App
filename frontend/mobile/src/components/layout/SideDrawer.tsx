@@ -89,8 +89,9 @@ const SOCIAL_ICON: Record<SocialNetwork, IoniconName> = {
   instagram: 'logo-instagram',
   x: 'logo-x',
   youtube: 'logo-youtube',
+  whatsapp: 'logo-whatsapp',
 };
-const SOCIAL_LABEL: Record<SocialNetwork, string> = { facebook: 'Facebook', instagram: 'Instagram', x: 'X', youtube: 'YouTube' };
+const SOCIAL_LABEL: Record<SocialNetwork, string> = { facebook: 'Facebook', instagram: 'Instagram', x: 'X', youtube: 'YouTube', whatsapp: 'WhatsApp Community' };
 
 function DrawerPanel({ progress, onClose }: { progress: Animated.Value; onClose: (after?: () => void) => void }) {
   const t = useT();

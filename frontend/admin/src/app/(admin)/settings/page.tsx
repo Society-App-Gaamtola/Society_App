@@ -221,7 +221,7 @@ export default function SettingsPage() {
   const upiError = draft.upi && (!draft.upi.payee_name.trim() || !/^[\w.-]{2,}@[a-zA-Z]{2,}$/.test(draft.upi.upi_id.trim())) ? 'Enter the payee name and a UPI ID like name@bank.' : '';
   const socialLinks: SocialLinks = s.social_links;
   const socialErrors = Object.fromEntries(
-    SOCIAL_NETWORKS.map(({ key }) => [key, socialLinks[key] && !/^https?:\/\/\S+\.\S+/.test(socialLinks[key].trim()) ? 'Enter the full link, starting with https://' : '']),
+    SOCIAL_NETWORKS.map(({ key }) => [key, socialLinks[key]?.trim() && !/^https?:\/\/\S+\.\S+/.test(socialLinks[key].trim()) ? 'Enter the full link, starting with https://' : '']),
   ) as Record<keyof SocialLinks, string>;
   const mapLinkError = s.map_link && !/^https?:\/\/\S+\.\S+/.test(s.map_link.trim()) ? 'Enter the full link, starting with https://' : '';
   const shareLinkError = s.app_share_link && !/^https:\/\/\S+\.\S+/.test(s.app_share_link.trim()) ? 'Enter the full link, starting with https://' : '';
@@ -429,7 +429,7 @@ export default function SettingsPage() {
                     <Field key={key} label={label} error={socialErrors[key]}>
                       <Input
                         type="url"
-                        value={socialLinks[key]}
+                        value={socialLinks[key] ?? ''}
                         placeholder={placeholder}
                         onChange={(e) => set('social_links', { ...socialLinks, [key]: e.target.value })}
                       />

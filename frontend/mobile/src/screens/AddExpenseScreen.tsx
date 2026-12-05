@@ -210,7 +210,7 @@ function AddExpenseForm() {
             <PickerField
               placeholder="Select category"
               trailingIcon="chevron-down"
-              value={category}
+              value={category ? t(category) : null}
               error={!!errors.category}
               onPress={() => setCategorySheet(true)}
             />

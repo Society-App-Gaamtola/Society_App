@@ -193,8 +193,8 @@ export default function ExpensesPage() {
   // Receipts carry App Settings' name, phone(s), address and logo
   const s = settings?.settings;
   const society = useMemo(
-    () => ({ name: s?.society_name, phone: s?.phone, address: s?.address, logoUrl: s?.logo_url }),
-    [s?.society_name, s?.phone, s?.address, s?.logo_url],
+    () => ({ name: s?.society_name, phone: s?.phone, email: s?.contact_email, address: s?.address, logoUrl: s?.logo_url }),
+    [s?.society_name, s?.phone, s?.contact_email, s?.address, s?.logo_url],
   );
   const voucher = (e: Expense) => exportExpenseVoucher(e, { society, modeLabel: methodLabel, statusLabel: expenseStatusLabel });
 

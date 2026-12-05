@@ -118,6 +118,10 @@ cd frontend\admin; npm run dev     # http://localhost:3000 (needs the backend ru
     `armeabi-v7a` + `arm64-v8a` (real phones; `x86` / `x86_64` are emulators only and were ~42 MB), and
     `useLegacyPackaging: true` compresses the native libraries inside the APK. The Play Store needs an `.aab` instead
     (it sends each phone only its own part).
+  - **Play Store build** (`.aab`): `npx eas-cli@latest build -p android --profile production` (`app-bundle`,
+    `autoIncrement` raises `android.versionCode` in `app.json` on every build). The `production` EAS environment needs
+    its own `EXPO_PUBLIC_API_KEY` (`npx eas-cli@latest env:create --environment production`), else every call is refused.
+    The phone's app name (under the icon) is `app.json` → `name`: fixed at build time, App Settings can't change it.
   - A JavaScript error in a built app shows `AppErrorBoundary` (error text + Try Again) instead of closing the app.
     A native crash still closes it: read it with `adb logcat` (Android platform-tools, phone with USB debugging).
 
@@ -296,6 +300,9 @@ Media/photo fields go through `common.mediaUrl()` (a Cloudinary link stays as it
     (falling back to the original).
   - **Executive views** (`executiveView`, the owner's own detail) get the original, so they edit and save the original,
     plus `translations` (`translationsColumn()`: every stored copy as `{ gu: {…}, hi: {…} }`) for the edit forms.
+    Exception (screens that only show the item): `GET /user/events/:id` gives the owner / Super Admin the text in their
+    language (`listEvents({ translated: true })`), and `GET /user/notices/:id?translated=true` (the app's Notice Details)
+    does the same for notices. Without `translated` the notice detail stays original (Post Notice's edit loads it).
   - **Notifications** about an event / notice show its translated title (and a notice's text); system `notify_*` titles
     come from the language files.
   - **No row** for a language → the original is shown, with no errors.
@@ -507,7 +514,7 @@ super_admin) unless the row says **executives** (super_admin + executive) or **s
 | GET `/notification-settings` | – | `{ settings: { events, notices, payments } }` (the app's Settings → Notifications; all on by default) |
 | PUT `/notification-settings` | only the switches that change: `events, notices, payments` (booleans) | same as GET. A type switched off is no longer delivered to this user (`user_profiles.notify_*`, applied in `common.sendNotification`); `general` always is |
 | GET `/members` | `page, limit, search (name / member code), role (super_admin\|executive\|member)` | `{ members: [{ id, name, member_code, role, photo_url, mobile, email }], pagination }`. Only completed, active members with `directory_visible`. `mobile` / `email` are null unless the member allows it (`mobile_visible` / `email_visible`), it's the viewer, or the viewer is in `CONTACT_VISIBLE_ROLES` |
-| GET `/app-info` | – | `{ society_name, society_name_gu, show_gujarati_name, notice_tags, contact_email, phone, address, map_link, app_share_link, logo_url, social_links: [{ network (facebook\|instagram\|x\|youtube), url }] }`. Only filled links, in `SOCIAL_NETWORKS` order (App Settings → Social Networking); the app's side menu shows them |
+| GET `/app-info` | – | `{ society_name, society_name_gu, show_gujarati_name, notice_tags, contact_email, phone, address, map_link, app_share_link, logo_url, social_links: [{ network (facebook\|instagram\|x\|youtube\|whatsapp = the WhatsApp Community invite link), url }] }`. Only filled links, in `SOCIAL_NETWORKS` order (App Settings → Social Networking); the app's side menu shows them |
 | GET `/event-plans` | **executives** + Events permission. `page, limit, status (idea\|planning\|approved\|dropped\|converted), search` | `{ plans: [{ id, title, notes, tentative_date, status, created_by, created_by_name, created_at, can_edit (own or Super Admin) }], pagination }`. One shared board (`future_event_plans`), soonest date first |
 | POST `/event-plans`, PUT `/event-plans/:id` | **executives** + Events permission (edit: owner or Super Admin). `title, notes?, tentative_date?, status` | `{ plan }` |
 | DELETE `/event-plans/:id` | **executives** + Events permission (owner or Super Admin). Soft delete | – |
@@ -534,6 +541,10 @@ Item shapes:
   Ordering: upcoming/ongoing first (soonest first), then finished (newest first).
 - **notice**: `{ id, title, body, tag, event_id, published_at }`. A `selected`-audience notice is only shown to its
   recipients and its creator.
+- **event** `venue_address`: an event without its own address gets App Settings' `address` (the society's), read at
+  that moment, so a change in App Settings shows on every such event (app, panel view / PDF / WhatsApp, the event
+  email). Nothing is copied into `events`: the edit lists (`mine` / `manage`, original text) return the stored value
+  (null), so saving an edit never stores the society address. An event with its own typed address keeps it.
 - **event** also has `organizer_name`, `contact_number`, `latitude`, `longitude` (numbers or null) and `images` (array of links, in order; the first is the cover when no poster was sent).
 - **media**: `{ id, media_type, media_url, thumbnail_url, caption, status, rejection_reason, event_id, created_at, uploaded_by_name, is_mine (0/1), category: { id, name, color } }`
 
@@ -665,7 +676,7 @@ Routes: the Super Admin, or an executive with that permission section (`requireP
 | GET `/finance` | `from_date?, to_date?` | `{ totals: { donations, expenses, balance, transactions, donation_trend, expense_trend }, monthly, recent (5 transactions) }` (the Financial Overview) |
 | GET `/reports/data/:type` | `summary\|donation\|expense\|category\|monthly\|custom` + `from_date, to_date, category, mode, page, limit` | `{ rows, pagination }`. Lists are paged; summary / category / monthly are totals added up by the database |
 | GET `/reports`, POST `/reports`, DELETE `/reports/:id` | POST: `report_type, from_date?, to_date?, category?, mode?` | the "Generated Reports" history (`generated_reports`). The panel builds the file in the browser |
-| GET `/settings` | – | `{ settings: { society_name, society_name_gu, contact_email, phone, address, map_link, logo_url, show_gujarati_name, executive_min_donation, allow_registration, allow_uploads, require_media_approval, event_notifications, notify_new_member, notify_donation, notify_executive_request, notify_media_upload, notify_expense, donation_purposes, expense_categories, notice_tags (lowercase), social_links: { facebook, instagram, x, youtube }, last_backup_at }, event_categories, upi }` |
+| GET `/settings` | – | `{ settings: { society_name, society_name_gu, contact_email, phone, address, map_link, logo_url, show_gujarati_name, executive_min_donation, allow_registration, allow_uploads, require_media_approval, event_notifications, notify_new_member, notify_donation, notify_executive_request, notify_media_upload, notify_expense, donation_purposes, expense_categories, notice_tags (lowercase), social_links: { facebook, instagram, x, youtube, whatsapp }, last_backup_at }, event_categories, upi }` |
 | GET `/ads` | `page, limit, search (title / sponsor), status (active\|paused\|live\|scheduled\|ended), sort (start\|end\|views\|clicks), order` | `{ ads: [{ id, title, sponsor_name, image_url, link_url, start_date, end_date, status, state (live\|scheduled\|ended\|paused), sort_order, views, clicks, created_at, updated_at }], counts: { all, active, paused, live, scheduled, ended } (with the search), pagination }`. **superAdmin** only (Ads Campaigns) |
 | POST `/ads`, PUT `/ads/:id` | `title, sponsor_name?, image_url (Cloudinary `ads/<yyyy>/<mm>`, else `rest_invalid_media_folder`), link_url?, start_date, end_date (>= start), status (default active), sort_order (0 first)` | `{ ad }` |
 | PUT `/ads/:id/status`, DELETE `/ads/:id` | `status`: active \| paused / – (soft delete) | `{ ad }` / – |
@@ -712,7 +723,7 @@ rows (JSON values); cached in memory, `common.saveSettings()` clears it). They a
 - `donation_purposes` → the app's Donate screen chips (`useDonationSettings`, reloaded every time a screen opens) and
   the executive's Add Donation; the backend refuses any other purpose.
 - `app_share_link` → the app's download link (Play Store) sent by Share App and the family invitations.
-- With several backend servers, the cache would only clear on the one that saved (one server today).
+- Each server keeps the settings in memory for `SETTINGS_CACHE_MS` (60 s; a save clears it on that server at once), so a change saved through another server (the panel on a local backend, the app on Render) reaches it within a minute.
 
 Event body fields:
 - **Required**: `category_id, title, event_date (yyyy-mm-dd), start_time (HH:mm), venue_name, action`.
@@ -777,7 +788,9 @@ Notice flow:
   the event's own pin or map link, else the society's `map_link` + `address` (App Settings → General → Society Map
   Link), else a Maps search for the venue. The event's location is set when it is created: in the app (Create Event →
   Venue Address, "Location on Map" link, "Use my current location" pin via `expo-location`) or in the panel (Location:
-  a Google Maps link, or "lat, long" coordinates that become the pin). The panel's Events & Notices rows and view
+  a Google Maps link, or "lat, long" coordinates that become the pin; a full Google Maps link with coordinates in it
+  (`@lat,long`, `!3d…!4d…`, `?q=lat,long`) is kept and also sets the pin, `linkCoords` in `EventsNotices.tsx`; a short
+  `maps.app.goo.gl` link has none, so the app shows only "Open in Google Maps"). The panel's Events & Notices rows and view
   dialogs have **Share on WhatsApp** (`lib/share.ts`, same text, opens wa.me);
   a verified donation's receipt PDF and the My Donations summary (PDF / Excel) open the share sheet
   (`services/receipt.ts`, expo-print + expo-sharing).
@@ -792,7 +805,15 @@ Notice flow:
 - **Every app PDF** (receipt, My Donations summary, the executive reports) is built with `pdfPage()` in
   `services/pdfLayout.ts`: the same DON receipt design as the panel (band, logo + name, contact, grey box, body,
   Note panel, thank-you line, footer), in English with `Rs.` amounts. New PDFs must use it too.
-  **Always dynamic**: call `logoDataUri()` first in every PDF. It reloads `/user/app-info` (name, address, phone, logo)
+  **Every report PDF** (Donation Summary, Transaction History, Member-wise, Expense Report, Income & Expense Summary,
+  My Donations) uses `reportPage()` (pdfLayout), a copy of the panel's report (the client's approved template,
+  2026-12-04): box Society / `Report - <title>`, `Filters - <English period>` / `Records - n`, `Date - 04 Dec 2026
+  11:31 AM` / `Pages - n`, then a Summary table and the report's tables, the Note "This is a computer-generated report
+  issued by … It lists the n records …" and "End of report". `savePdf` prints once to count the pages
+  (`PAGES_TOKEN`, expo-print `numberOfPages`). Dates in PDFs are English (`longDay`, `longDayTime`, `longRange`).
+  **Contact on every PDF** (panel and app): phone(s) + App Settings' `contact_email` in the Contact block, the footer
+  (`Tel:` / `Email:`) and the Note's "For queries, contact <phones> or <email>" (`queriesLine()` / `queriesOf()`).
+  **Always dynamic**: call `logoDataUri()` first in every PDF. It reloads `/user/app-info` (name, address, phone, email, logo)
   and returns App Settings' logo (Cloudinary, 300px PNG), else the bundled one. The panel's PDFs read the same settings
   (`setSociety` in AdminShell, reloaded when App Settings is saved), and the emails use `common.mailSociety()`.
 - **Event / Notice PDF** (EVT012 / NOT005, same design): the app's Event Details and Notice Details screens have a PDF
@@ -832,7 +853,8 @@ Notice flow:
     a Summary (income, verified / pending / rejected expenses, net), Verified Expenses by Category, then every expense.
     `ExportTable.sections` (small tables before the main one) works for every export.
   - **Exports**: `exportTable(table, fileName, 'excel' | 'pdf')` in `lib/exporters.ts` (PDF via `jspdf-autotable`
-    in the **DON receipt design**, `pdfKit` in exporters: grey band, logo + society name + title, contact, the grey box
+    in the **DON receipt design**, `pdfKit` in exporters: grey band, logo + society name + title, contact (phones, email,
+    address; `setSociety({ …, email: contact_email })`), the grey box
     with report / filters / records / date / pages, the table (column header repeated), the Note panel, the society
     footer + "Page x of y" on every page). Every PDF (tables, reports, receipt, voucher) uses this one design. `ExportButton` is the "Export ▾ Excel / PDF"
     menu on every screen. Rows: the picked rows, or `fetchAllPages()` over the screen's list API.

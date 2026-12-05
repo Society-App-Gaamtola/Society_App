@@ -175,7 +175,7 @@ function SocietyExpenses() {
                 summary.categories.map((c, i) => (
                   <Fragment key={c.category}>
                     {i > 0 ? <View style={common.divider} /> : null}
-                    <BreakdownRow title={c.category} amount={c.amount} total={spent} />
+                    <BreakdownRow title={t(c.category)} amount={c.amount} total={spent} />
                   </Fragment>
                 ))
               ) : (
@@ -286,13 +286,14 @@ function BreakdownRow({ title, amount, total }: { title: string; amount: number;
 }
 
 function ExpenseRow({ expense: e, onPress }: { expense: ApiExpense; onPress: () => void }) {
+  const t = useT();
   const status = STATUS[e.status] ?? STATUS.pending;
   return (
     <Pressable style={styles.txRow} onPress={onPress} accessibilityRole="button">
       <Text style={styles.txDate}>{formatDate(fromIsoDay(e.txn_date))}</Text>
       <View style={styles.txInfo}>
         <Text style={styles.txTitle} numberOfLines={1}>
-          {e.category}
+          {t(e.category)}
         </Text>
         <Text style={styles.txNote} numberOfLines={1}>
           {e.description} · {e.paid_to}

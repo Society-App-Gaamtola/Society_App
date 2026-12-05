@@ -241,7 +241,7 @@ function AddDonationForm() {
             <PickerField
               placeholder="Select payment method"
               trailingIcon="chevron-down"
-              value={mode}
+              value={mode ? t(mode) : null}
               error={!!errors.mode}
               onPress={() => setSheet('mode')}
             />
@@ -264,7 +264,7 @@ function AddDonationForm() {
               <PickerField
                 placeholder="Select purpose"
                 trailingIcon="chevron-down"
-                value={purpose}
+                value={purpose ? t(purpose) : null}
                 error={!!errors.purpose}
                 onPress={() => setSheet('purpose')}
               />

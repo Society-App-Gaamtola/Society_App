@@ -106,10 +106,10 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
   const { data: profile } = useMyProfile();
   const { data } = useAppSettings();
   const settings = data?.settings;
-  // PDFs (tables, reports, receipts) carry the society's name, logo, phone and address from App Settings
+  // PDFs (tables, reports, receipts) carry the society's name, logo, phone, email and address from App Settings
   const nameGu = settings?.show_gujarati_name !== false ? settings?.society_name_gu || null : null;
   useEffect(() => {
-    setSociety({ name: settings?.society_name, nameGu, phone: settings?.phone, address: settings?.address, logoUrl: settings?.logo_url });
+    setSociety({ name: settings?.society_name, nameGu, phone: settings?.phone, email: settings?.contact_email, address: settings?.address, logoUrl: settings?.logo_url });
     // The login page (before any settings call) shows the last names and logo seen here
     if (settings) saveBrand({ name: settings.society_name, nameGu, logoUrl: settings.logo_url });
   }, [settings, nameGu]);

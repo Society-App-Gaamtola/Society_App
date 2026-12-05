@@ -21,8 +21,11 @@ const USER_SELECT = `SELECT u.*, r.code AS role, p.address_line1 AS address, p.p
 
 const { TOKEN_EXPIRY_DAYS, SIGNUP_STEPS, UPLOAD_DIR, DEVICE_STATUS } = constant;
 
-// app_settings, read once and kept in memory until the next save (common.saveSettings clears it)
+// app_settings, kept in memory for SETTINGS_CACHE_MS (and cleared by common.saveSettings). The time limit matters when
+// more than one server uses the database (e.g. the panel on a local backend, the app on Render): a change saved
+// through one reaches the others within that time
 let settingsCache = null;
+let settingsCachedAt = 0;
 
 const common = {
     // conditions: { column: value } – several columns are matched together, e.g. { country_code, mobile }
@@ -120,9 +123,10 @@ const common = {
 
     // ---------- App settings (app_settings: one row per key, the value is JSON) ----------
 
-    // Every setting: what the Super Admin saved, else constant.DEFAULT_SETTINGS. Cached: no query after the first call
+    // Every setting: what the Super Admin saved, else constant.DEFAULT_SETTINGS. Cached for SETTINGS_CACHE_MS: one small
+    // query a minute at most
     async getSettings() {
-        if (settingsCache) return settingsCache;
+        if (settingsCache && Date.now() - settingsCachedAt < constant.SETTINGS_CACHE_MS) return settingsCache;
         const [rows] = await db.query("SELECT setting_key, setting_value FROM app_settings");
         const saved = {};
         for (const { setting_key, setting_value } of rows) {
@@ -134,6 +138,7 @@ const common = {
             }
         }
         settingsCache = { ...constant.DEFAULT_SETTINGS, ...saved };
+        settingsCachedAt = Date.now();
         return settingsCache;
     },
 
@@ -501,7 +506,7 @@ const common = {
         try {
             // "New event" notifications switched off in the settings: events are still marked, so nothing old is
             // announced later when they are switched back on
-            const { event_notifications } = await common.getSettings();
+            const { event_notifications, address: societyAddress } = await common.getSettings();
             const [events] = await db.query(
                 `UPDATE events SET notified_at = NOW()
                  WHERE status = 'posted' AND notified_at IS NULL AND is_deleted = 0 AND is_active = 1
@@ -525,7 +530,8 @@ const common = {
                     await common.emailMembers(constant.NOTIFY_EVERYONE, {
                         heading: "New Event",
                         title: e.title,
-                        details: [["Date", e.day], ["Time", e.time], ["Venue", [e.venue_name, e.venue_address].filter(Boolean).join(", ")]],
+                        // An event without its own address is at the society's (App Settings → Address)
+                        details: [["Date", e.day], ["Time", e.time], ["Venue", [e.venue_name, e.venue_address || societyAddress].filter(Boolean).join(", ")]],
                         body: e.description,
                     });
                 }

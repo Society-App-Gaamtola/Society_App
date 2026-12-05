@@ -66,7 +66,7 @@ function DonationCard({ donation, donor, onFinish }: { donation: MyDonation; don
           <MaterialCommunityIcons name={donation.icon} size={22} color={colors.primary} />
         </IconCircle>
         <View style={common.flex}>
-          <Text style={styles.title}>{donation.title}</Text>
+          <Text style={styles.title}>{t(donation.title)}</Text>
           <Text style={styles.date}>{`${receiptNo(donation.id)} · ${formatDateTime(new Date(donation.date))} · ${t(donation.method)}`}</Text>
         </View>
         <View style={styles.amountCol}>

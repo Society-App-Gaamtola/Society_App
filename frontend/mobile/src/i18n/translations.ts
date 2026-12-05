@@ -507,6 +507,12 @@ export const translations: Record<string, Entry> = {
   'Garba Prasad': { gu: 'ગરબા પ્રસાદ', hi: 'गरबा प्रसाद' },
   'Aarti Prasad': { gu: 'આરતી પ્રસાદ', hi: 'आरती प्रसाद' },
   'Prasad Distribution': { gu: 'પ્રસાદ વિતરણ', hi: 'प्रसाद वितरण' },
+  // The default expense categories (App Settings → Expense Categories)
+  Decoration: { gu: 'સજાવટ', hi: 'सजावट' },
+  Food: { gu: 'ભોજન', hi: 'भोजन' },
+  'Sound & Light': { gu: 'સાઉન્ડ અને લાઇટ', hi: 'साउंड और लाइट' },
+  Printing: { gu: 'છાપકામ', hi: 'छपाई' },
+  Maintenance: { gu: 'જાળવણી', hi: 'रखरखाव' },
   'Or enter another amount': { gu: 'અથવા બીજી રકમ દાખલ કરો', hi: 'या दूसरी राशि दर्ज करें' },
   'Choose an amount': { gu: 'રકમ પસંદ કરો', hi: 'राशि चुनें' },
   'Continue with {amount}': { gu: '{amount} સાથે આગળ વધો', hi: '{amount} के साथ आगे बढ़ें' },

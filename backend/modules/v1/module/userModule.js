@@ -110,7 +110,9 @@ const userModule = {
     //   executiveView = true (executive / Super Admin): every status, plus filters { status, created_by } and the review fields
     // lang picks the category name (en / hi / gu, already checked by extractHeaderLanguage)
     // Order: upcoming and ongoing events soonest first, then finished events newest first (executiveView: last changed first)
-    async listEvents({ filters = {}, page = 1, limit = constant.DEFAULT_PAGE_SIZE, lang = constant.DEFAULT_LANGUAGE, withTotal = true, executiveView = false }) {
+    //   translated = true: the executive view with title / description / venue in the user's language (a detail screen
+    //   that only shows it); without it the executive view keeps the original, for the edit forms
+    async listEvents({ filters = {}, page = 1, limit = constant.DEFAULT_PAGE_SIZE, lang = constant.DEFAULT_LANGUAGE, withTotal = true, executiveView = false, translated = false }) {
         const where = ["e.is_active = 1", "e.is_deleted = 0"];
         const params = [];
 
@@ -155,7 +157,7 @@ const userModule = {
 
         const whereSql = where.join(" AND ");
         // Members get title / description / venue in their language; the executive view keeps the original they edit
-        const contentLang = executiveView ? null : lang;
+        const contentLang = executiveView && !translated ? null : lang;
         const { rows, pagination } = await query.fetchPage(
             `SELECT e.id, ${translatedColumns("event", "e", contentLang)},
                 TO_CHAR(e.event_date, 'YYYY-MM-DD') AS event_date,
@@ -185,8 +187,13 @@ const userModule = {
         );
 
         const typed = await eventCategoryCopies();
+        // An event without its own venue address is at the society's: App Settings' address (read now, so a change in
+        // App Settings shows on every such event at once). The edit forms (executive view, original text) get the
+        // stored value, so the address is never copied into the event
+        const societyAddress = executiveView && !translated ? null : (await common.getSettings()).address || null;
         const events = rows.map(({ category_id, category_code, category_name, category_color, poster_url, images, ...event }) => ({
             ...event,
+            venue_address: event.venue_address || societyAddress,
             poster_url: common.mediaUrl(poster_url),
             images: images.map((url) => common.mediaUrl(url)),
             category: { id: category_id, code: category_code, name: categoryName(lang, category_code, category_name, typed), color: category_color },
@@ -200,7 +207,7 @@ const userModule = {
     // A notice for "selected" members is shown only to them and to the person who posted it.
     // A notice with a future published_at is hidden until then (scheduled)
     //   executiveView = true (executive / Super Admin): drafts and scheduled notices too, filters { status, created_by }, audience details
-    async listNotices({ user_id, filters = {}, page = 1, limit = constant.DEFAULT_PAGE_SIZE, lang = constant.DEFAULT_LANGUAGE, withTotal = true, executiveView = false }) {
+    async listNotices({ user_id, filters = {}, page = 1, limit = constant.DEFAULT_PAGE_SIZE, lang = constant.DEFAULT_LANGUAGE, withTotal = true, executiveView = false, translated = false }) {
         const where = ["n.is_active = 1", "n.is_deleted = 0"];
         const params = [];
 
@@ -244,11 +251,12 @@ const userModule = {
         const whereSql = where.join(" AND ");
         const { rows, pagination } = await query.fetchPage(
             executiveView
-                ? `SELECT n.id, n.title, n.body, n.tag, n.event_id, n.status, n.audience, n.published_at, n.email_members,
+                ? `SELECT n.id, ${translatedColumns("notice", "n", translated ? lang : null)}, n.tag, n.event_id, n.status, n.audience, n.published_at, n.email_members,
                        (SELECT COUNT(*) FROM notice_recipients r WHERE r.notice_id = n.id) AS recipient_count,
                        n.created_by, cu.full_name AS created_by_name, n.created_at, n.updated_at,
                        ${translationsColumn("notice", "n")}
                    FROM notices n
+                   ${translationJoin("notice", "n", translated ? lang : null)}
                    LEFT JOIN users cu ON cu.id = n.created_by
                    WHERE ${whereSql}
                    ORDER BY n.updated_at DESC, n.id DESC`
@@ -299,8 +307,9 @@ const userModule = {
     },
 
     // One notice in any status with its audience details (recipient_ids when "selected"), or null
-    async fullNotice(id) {
-        const { notices } = await this.listNotices({ filters: { id }, limit: 1, withTotal: false, executiveView: true });
+    // translated: title / body in `lang` (a screen that only shows it); else the original, for the edit form
+    async fullNotice(id, { lang, translated = false } = {}) {
+        const { notices } = await this.listNotices({ filters: { id }, limit: 1, lang, withTotal: false, executiveView: true, translated });
         const notice = notices[0];
         if (!notice) return null;
         if (notice.audience === NOTICE_AUDIENCE.SELECTED) {
@@ -348,7 +357,12 @@ const userModule = {
                 return middleware.sendError(res, "rest_event_not_found");
             }
             if (common.hasRole(request.loginUser, CREATOR_ROLES)) {
-                const event = await this.fullEvent(id, request.lang);
+                // Only screens that show the event call this (the edit forms use the lists), so the owner too gets
+                // title / description / venue in their language, with `translations` for reference
+                const { events } = await this.listEvents({
+                    filters: { id }, limit: 1, lang: request.lang, withTotal: false, executiveView: true, translated: true,
+                });
+                const event = events[0];
                 if (event && common.canChange(request.loginUser, event.created_by)) {
                     return middleware.sendSuccess(res, "rest_keywords_success", { event });
                 }
@@ -395,7 +409,10 @@ const userModule = {
                 return middleware.sendError(res, "rest_notice_not_found");
             }
             if (common.hasRole(request.loginUser, CREATOR_ROLES)) {
-                const notice = await this.fullNotice(id);
+                // ?translated=true (Notice Details): title / body in the user's language. Without it (Post Notice's
+                // edit) the original, so the form edits and saves the original
+                const translated = request.query.translated === "true";
+                const notice = await this.fullNotice(id, { lang: request.lang, translated });
                 if (notice && common.canChange(request.loginUser, notice.created_by)) {
                     return middleware.sendSuccess(res, "rest_keywords_success", { notice });
                 }

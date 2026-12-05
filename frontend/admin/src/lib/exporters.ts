@@ -17,16 +17,18 @@ export type ExportTable = {
 };
 export type ExportFormat = 'excel' | 'pdf';
 
-const DEFAULT_SOCIETY = 'Shri Gamtola Yuvak Mitra Mandal';
+const DEFAULT_SOCIETY = 'Shri Gaamtoda Yuvak Mitra Mandal';
 
 /**
- * The society on a PDF: App Settings' name, phone(s), address and logo. nameGu: the Gujarati name, printed above the
- * English one (only when App Settings → "Show Gujarati name" is on)
+ * The society on a PDF: App Settings' name, phone(s), email, address and logo. nameGu: the Gujarati name, printed above
+ * the English one (only when App Settings → "Show Gujarati name" is on)
  */
 export type ReceiptSociety = {
   name?: string | null;
   nameGu?: string | null;
   phone?: string | null;
+  /** App Settings' contact email: in the Contact block, the footer and the "For queries" line */
+  email?: string | null;
   address?: string | null;
   logoUrl?: string | null;
 };
@@ -41,6 +43,7 @@ const societyOf = (society: ReceiptSociety = {}): ReceiptSociety => ({
   name: society.name?.trim() || currentSociety.name?.trim() || DEFAULT_SOCIETY,
   nameGu: society.nameGu === undefined ? currentSociety.nameGu : society.nameGu,
   phone: society.phone ?? currentSociety.phone,
+  email: society.email ?? currentSociety.email,
   address: society.address ?? currentSociety.address,
   logoUrl: society.logoUrl ?? currentSociety.logoUrl,
 });
@@ -91,6 +94,12 @@ const phonesOf = (phone?: string | null) =>
     .split(/[/,;]+/)
     .map((p) => p.trim())
     .filter(Boolean);
+
+/** " For queries, contact +91 … or +91 … or mail@example.com." (App Settings' phones and email), "" without them */
+const queriesOf = (society: ReceiptSociety) => {
+  const ways = [...phonesOf(society.phone), ...(society.email?.trim() ? [society.email.trim()] : [])];
+  return ways.length ? ` For queries, contact ${ways.join(' or ')}.` : '';
+};
 
 /** An image redrawn at most LOGO_PX wide (a full-size logo would make every PDF megabytes); as it is without a canvas */
 const LOGO_PX = 300;
@@ -179,6 +188,7 @@ function pdfKit(doc: JsPdf, society: ReceiptSociety) {
   const H = doc.internal.pageSize.getHeight();
   const name = society.name || DEFAULT_SOCIETY;
   const phones = phonesOf(society.phone);
+  const email = society.email?.trim() ?? '';
   const address = society.address?.trim() ?? '';
 
   const write = (value: string | string[], x: number, y: number, { size = 10, color = DARK, style = 'normal', align = 'left' }: TextStyle = {}) => {
@@ -245,9 +255,10 @@ function pdfKit(doc: JsPdf, society: ReceiptSociety) {
     write(title, 46, titleY, { size: 9.5, color: GREY });
 
     let right = 22;
-    if (phones.length || address) {
+    if (phones.length || email || address) {
       write('Contact', W - 14, right, { size: 9, style: 'bold', align: 'right' });
       for (const phone of phones) write(phone, W - 14, (right += 4.5), { size: 9, color: GREY, align: 'right' });
+      if (email) write(email, W - 14, (right += 4.5), { size: 9, color: GREY, align: 'right' });
       right += 2;
       for (const line of address ? wrap(address, 8.5, 72) : []) write(line, W - 14, (right += 4.2), { size: 8.5, color: GREY, align: 'right' });
     }
@@ -318,15 +329,22 @@ function pdfKit(doc: JsPdf, society: ReceiptSociety) {
     return y + 10;
   };
 
-  /** Society and address on the left, telephone (and the page number) on the right, at the bottom of the page */
+  /**
+   * Society and address on the left; the page number, telephone and email on the right, at the bottom of the page
+   */
   const footer = (at = H - 20, pageText?: string) => {
     write(name, 10, at, { size: 10, style: 'bold' });
     if (pageText) write(pageText, W - 10, at, { size: 8.5, color: GREY, align: 'right' });
     if (address) write(wrap(address, 8.5, W / 2), 10, at + 4.5, { size: 8.5, color: GREY });
-    if (phones.length) write(`Tel: ${phones.join(' / ')}`, W - 10, at + 4.5, { size: 8.5, color: GREY, align: 'right' });
+    let right = at;
+    if (phones.length) write(`Tel: ${phones.join(' / ')}`, W - 10, (right += 4.5), { size: 8.5, color: GREY, align: 'right' });
+    if (email) write(`Email: ${email}`, W - 10, (right += 4.2), { size: 8.5, color: GREY, align: 'right' });
   };
 
-  return { doc, W, H, name, phones, write, width, wrap, dashed, band, header, infoBox, ensure, notePanel, footer };
+  /** " For queries, contact …" with the society's phones and email */
+  const queries = queriesOf(society);
+
+  return { doc, W, H, name, phones, queries, write, width, wrap, dashed, band, header, infoBox, ensure, notePanel, footer };
 }
 
 /**
@@ -422,7 +440,7 @@ export async function exportPdf({ title, subtitle, columns, rows, sections = [],
   k.notePanel(
     noteTop,
     `This is a computer-generated report issued by ${k.name} on ${exported}. It lists the ${rows.length} record${rows.length === 1 ? '' : 's'} ` +
-      `that matched the filters above when it was exported.${k.phones.length ? ` For queries, contact ${k.phones.join(' or ')}.` : ''}`,
+      `that matched the filters above when it was exported.${k.queries}`,
     'End of report',
   );
 
@@ -548,7 +566,6 @@ async function receiptPdf(r: ReceiptLayout) {
 
 type ReceiptOptions = { society?: ReceiptSociety; modeLabel?: (mode: string) => string; statusLabel?: (status: string) => string };
 const toneOf = (status: string): Tone => (status === 'success' || status === 'verified' ? 'ok' : status === 'pending' ? 'wait' : 'no');
-const queries = (phones: string[]) => (phones.length ? ` For queries, contact ${phones.join(' or ')}.` : '');
 
 /** One-page donation receipt (Donations → Receipt) */
 export async function exportDonationReceipt(donation: ReceiptDonation, { society = {}, modeLabel = (m) => m, statusLabel = (s) => s }: ReceiptOptions = {}) {
@@ -588,7 +605,7 @@ export async function exportDonationReceipt(donation: ReceiptDonation, { society
     ],
     note:
       `This is a computer-generated donation receipt issued by ${s.name} against the amount received via ${mode}. ` +
-      `Please quote the Receipt No.${isUpi ? ' and UTR reference' : ''} for any correspondence.${queries(phonesOf(s.phone))}`,
+      `Please quote the Receipt No.${isUpi ? ' and UTR reference' : ''} for any correspondence.${queriesOf(s)}`,
     thanks: 'Thank you for supporting the society.',
   });
 }
@@ -630,7 +647,7 @@ export async function exportExpenseVoucher(expense: ReceiptExpense, { society = 
     ],
     note:
       `This is a computer-generated payment voucher issued by ${s.name} for the amount paid via ${mode}. ` +
-      `Please quote the Voucher No. for any correspondence.${queries(phonesOf(s.phone))}`,
+      `Please quote the Voucher No. for any correspondence.${queriesOf(s)}`,
     thanks: 'Paid from the society fund.',
   });
 }
@@ -728,8 +745,9 @@ export type PdfEvent = {
 export async function exportEventPdf(e: PdfEvent) {
   const no = recordNo('EVT', e.id);
   const name = societyOf().name;
-  const phones = phonesOf(societyOf().phone);
-  const where = [e.venue, e.address].filter(Boolean).join(', ');
+  // An event without its own venue address is at the society's (App Settings → Address)
+  const address = e.address?.trim() || societyOf().address?.trim() || null;
+  const where = [e.venue, address].filter(Boolean).join(', ');
   await documentPdf({
     title: 'Event Details',
     fileName: no,
@@ -768,7 +786,7 @@ export async function exportEventPdf(e: PdfEvent) {
     detailsLabel: 'Event Details',
     note:
       `This is a computer-generated copy of the event issued by ${name}. Timings and venue may change; please check the ` +
-      `society app for the latest details and quote the Event No. for any correspondence.${queries(phones)}`,
+      `society app for the latest details and quote the Event No. for any correspondence.${queriesOf(societyOf())}`,
     thanks: e.status === 'cancelled' ? 'Thank you for your understanding.' : 'We look forward to seeing you.',
   });
 }
@@ -817,7 +835,7 @@ export async function exportNoticePdf(n: PdfNotice) {
     detailsLabel: 'Notice Details',
     note:
       `This is a computer-generated copy of the notice issued by ${name}. Please quote the Notice No. for any ` +
-      `correspondence.${queries(phonesOf(societyOf().phone))}`,
+      `correspondence.${queriesOf(societyOf())}`,
     thanks: 'Thank you for reading.',
   });
 }

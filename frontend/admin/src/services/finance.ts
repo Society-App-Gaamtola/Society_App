@@ -311,6 +311,7 @@ export const SOCIAL_NETWORKS = [
   { key: 'instagram', label: 'Instagram', placeholder: 'https://www.instagram.com/your-page' },
   { key: 'x', label: 'X (Twitter)', placeholder: 'https://x.com/your-page' },
   { key: 'youtube', label: 'YouTube', placeholder: 'https://www.youtube.com/@your-channel' },
+  { key: 'whatsapp', label: 'WhatsApp Community', placeholder: 'https://chat.whatsapp.com/your-invite-code' },
 ] as const;
 export type SocialLinks = Record<(typeof SOCIAL_NETWORKS)[number]['key'], string>;
 export type UpiDetails = { payee_name: string; upi_id: string; qr_image_url: string | null; display_note: string | null };

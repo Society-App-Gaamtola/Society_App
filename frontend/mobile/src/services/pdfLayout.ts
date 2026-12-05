@@ -16,6 +16,19 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 export const longDay = (d: Date) => `${String(d.getDate()).padStart(2, '0')} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 /** "Oct 25, 2026" */
 export const shortDay = (d: Date) => `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+/** "04 Dec 2026 11:31 AM" (when a report was made) */
+export const longDayTime = (d: Date) => {
+  const h = d.getHours() % 12 || 12;
+  return `${longDay(d)} ${String(h).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} ${d.getHours() < 12 ? 'AM' : 'PM'}`;
+};
+/** "02 Nov 2026 - 01 Dec 2026" (yyyy-mm-dd days; one day alone when both are the same) */
+export const longRange = (start: string, end: string) => {
+  const day = (iso: string) => {
+    const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+    return longDay(new Date(y, m - 1, d));
+  };
+  return start === end ? day(start) : `${day(start)} - ${day(end)}`;
+};
 
 /** "+91 76007 60370 / +91 7600 767 475" (App Settings' phone) → both numbers */
 export const phonesOf = (phone?: string) =>
@@ -35,10 +48,11 @@ const twoLines = (text: string) => {
 /** A4 in points (iOS prints Letter by default) */
 export const A4 = { width: 595, height: 842 };
 
-/** "For queries, contact …" for a Note, from App Settings' phone */
+/** "For queries, contact …" for a Note, from App Settings' phone(s) and contact email */
 export const queriesLine = () => {
-  const phones = phonesOf(getSocietyInfo().phone);
-  return phones.length ? ` For queries, contact ${phones.map(escapeHtml).join(' or ')}.` : '';
+  const info = getSocietyInfo();
+  const ways = [...phonesOf(info.phone), ...(info.contact_email?.trim() ? [info.contact_email.trim()] : [])];
+  return ways.length ? ` For queries, contact ${ways.map(escapeHtml).join(' or ')}.` : '';
 };
 
 /** One row of the grey box: HTML on the left and on the right (already escaped) */
@@ -70,11 +84,11 @@ const STYLE = `
   .dash { border-bottom: 1px dashed #CDCDCD; }
   .big { font-size: 18px; } .big b { font-size: 18px; }
   .words { color: #787878; font-style: italic; font-size: 12px; }
-  h3 { margin: 20px 0 6px; font-size: 14px; color: #333; }
+  h3 { margin: 20px 0 6px; font-size: 14px; color: #7A1020; }
   table { width: 100%; border-collapse: collapse; font-size: 11.5px; page-break-inside: auto; }
   tr { page-break-inside: avoid; }
   th { background: #F0F0EF; color: #333; text-align: left; padding: 7px 8px; border-bottom: 1px solid #CDCDCD; }
-  td { padding: 7px 8px; border-bottom: 1px dashed #CDCDCD; }
+  td { padding: 7px 8px; border-bottom: 1px solid #DDDDDD; }
   .num { text-align: right; white-space: nowrap; }
   .empty { color: #787878; font-style: italic; margin-top: 14px; }
   .bars { display: flex; align-items: flex-end; gap: 12px; height: 150px; margin-top: 8px; }
@@ -119,6 +133,7 @@ export function pdfPage({
   const info = getSocietyInfo();
   const name = escapeHtml(info.society_name);
   const phones = phonesOf(info.phone).map(escapeHtml);
+  const email = escapeHtml(info.contact_email?.trim() ?? '');
   const address = escapeHtml(info.address ?? '');
   // The Gujarati name above the English one, when App Settings shows it (the phone's web view has Gujarati fonts)
   const nameGu = info.show_gujarati_name && info.society_name_gu ? `<div class="gu">${escapeHtml(info.society_name_gu)}</div>` : '';
@@ -129,7 +144,11 @@ export function pdfPage({
   <div class="head">
     ${logo ? `<img src="${logo}" />` : ''}
     <div class="title">${nameGu}<h1>${twoLines(info.society_name).map(escapeHtml).join('<br />')}</h1><p>${escapeHtml(title)}</p></div>
-    ${phones.length || address ? `<div class="contact"><b>Contact</b><br />${phones.join('<br />')}${address ? `<br /><br />${address}` : ''}</div>` : ''}
+    ${
+      phones.length || email || address
+        ? `<div class="contact"><b>Contact</b><br />${[...phones, email].filter(Boolean).join('<br />')}${address ? `<br /><br />${address}` : ''}</div>`
+        : ''
+    }
   </div>
   ${greeting.length ? `<div class="greet">${greeting.map((p) => `<p>${p}</p>`).join('')}</div>` : ''}
   <div class="box">${box.map(([left, right]) => `<div class="row"><span>${left}</span><span>${right}</span></div>`).join('')}</div>
@@ -147,7 +166,11 @@ export function pdfPage({
   <div class="thanks">${thanks}</div>
   <div class="foot">
     <div><b>${name}</b>${address ? `<br />${address}` : ''}</div>
-    ${phones.length ? `<div style="text-align: right; white-space: nowrap">Tel: ${phones.join(' / ')}</div>` : ''}
+    ${
+      phones.length || email
+        ? `<div style="text-align: right; white-space: nowrap">${[phones.length ? `Tel: ${phones.join(' / ')}` : '', email ? `Email: ${email}` : ''].filter(Boolean).join('<br />')}</div>`
+        : ''
+    }
   </div>
 </body></html>`;
 }
@@ -157,3 +180,47 @@ export const societyRow = (rightLabel: string, rightValue: string): BoxRow => [
   `<b>${escapeHtml(getSocietyInfo().society_name)}</b>`,
   `<span class="grey">${escapeHtml(rightLabel)} - ${escapeHtml(rightValue)}</span>`,
 ];
+
+/** Where the page count goes in a report's box: savePdf prints once to count the pages, then fills it in */
+export const PAGES_TOKEN = '__PDF_PAGES__';
+
+/**
+ * Every report PDF in the admin panel's report design (the "Category Wise Report" the client approved, 2026-12-04):
+ * the header, a box with the society / report name, the filters / record count and the date / page count, the
+ * report's own body (tables), the Note "This is a computer-generated report issued by … It lists the N records …"
+ * and "End of report", then the society footer. `filters` and `extraNote` are plain text (escaped here); body is HTML
+ */
+export function reportPage({
+  logo,
+  title,
+  filters,
+  records,
+  body,
+  extraNote,
+}: {
+  logo: string | null;
+  title: string;
+  /** "02 Nov 2026 - 01 Dec 2026", or what else limits the report */
+  filters: string;
+  records: number;
+  body: string;
+  /** A sentence about the totals, added to the Note */
+  extraNote?: string;
+}) {
+  const made = longDayTime(new Date());
+  const name = escapeHtml(getSocietyInfo().society_name);
+  return pdfPage({
+    logo,
+    title,
+    box: [
+      societyRow('Report', title),
+      [`<b>Filters -</b> ${escapeHtml(filters)}`, `<span class="grey">Records - ${records}</span>`],
+      [`<span class="grey">Date -</span> <b>${made}</b>`, `<span class="grey">Pages - ${PAGES_TOKEN}</span>`],
+    ],
+    body,
+    note:
+      `This is a computer-generated report issued by ${name} on ${made}. It lists the ${records} record${records === 1 ? '' : 's'} ` +
+      `that matched the filters above when it was exported.${extraNote ? ` ${escapeHtml(extraNote)}` : ''}${queriesLine()}`,
+    thanks: 'End of report',
+  });
+}

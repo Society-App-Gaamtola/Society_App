@@ -80,9 +80,10 @@ export const getEvent = (id: string) => request<{ event: ApiEvent }>('GET', `/us
 export const getNotices = (page: number, filters: NoticeFilters) =>
   request<{ notices: ApiNotice[]; pagination: Pagination }>('GET', `/user/notices${toQuery({ page, ...filters })}`);
 
-export const getNotice = (id: string) => request<{ notice: ApiNotice }>('GET', `/user/notices/${id}`);
+/** For the Notice Details screen: in the app language, also for its creator (`translated`; Post Notice's edit loads the original) */
+export const getNotice = (id: string) => request<{ notice: ApiNotice }>('GET', `/user/notices/${id}?translated=true`);
 
-export type SocialNetwork = 'facebook' | 'instagram' | 'x' | 'youtube';
+export type SocialNetwork = 'facebook' | 'instagram' | 'x' | 'youtube' | 'whatsapp';
 export type ApiAppInfo = {
   society_name: string;
   /** The name in Gujarati script, and whether the header shows it (App Settings) */

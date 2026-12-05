@@ -300,14 +300,17 @@ export default {
         // A name without a copy shows the language files' name (built-in ones), else as typed
         category_translations: { event: {}, notice: {}, donation: {}, expense: {} },
         // Society pages, opened from the app (App Settings → Social Networking). Empty = not shown
-        social_links: { facebook: "", instagram: "", x: "", youtube: "" },
+        social_links: { facebook: "", instagram: "", x: "", youtube: "", whatsapp: "" },
         // The app's download link (Play Store), sent when a member shares the app or invites a family member
         app_share_link: "https://play.google.com/store/apps/details?id=com.gaamtoda.society",
         // Set by GET /admin/backup (not editable through PUT /admin/settings)
         last_backup_at: null,
     },
+    // How long a server keeps App Settings in memory before reading them again (common.getSettings). Another server's
+    // save (local backend vs Render, or several servers) shows up within this time
+    SETTINGS_CACHE_MS: 60 * 1000,
     // The keys of social_links, in the order the app shows them
-    SOCIAL_NETWORKS: ["facebook", "instagram", "x", "youtube"],
+    SOCIAL_NETWORKS: ["facebook", "instagram", "x", "youtube", "whatsapp"],
     SOCIAL_LINK_MAX_LENGTH: 256,
     SETTING_TEXT_MAX_LENGTH: 256,
     SETTING_LIST_MAX_ITEMS: 50,

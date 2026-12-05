@@ -102,19 +102,20 @@ function useShareSociety(): ShareSociety {
   const s = useAppSettings().data?.settings;
   return useMemo(() => ({ name: s?.society_name, mapLink: s?.map_link, address: s?.address }), [s?.society_name, s?.map_link, s?.address]);
 }
-const toShareEvent = (e: BackendEvent) => ({
+/** society: an event without its own venue address is at the society's (App Settings → Address) */
+const toShareEvent = (e: BackendEvent, society: ShareSociety) => ({
   title: e.title,
   dates: eventDates(e),
   times: eventTimes(e),
   venue: e.venue_name,
-  address: e.venue_address,
+  address: e.venue_address || society.address || null,
   mapLink: e.map_link,
   latitude: e.latitude,
   longitude: e.longitude,
   contact: e.contact_number,
   description: e.description,
 });
-const shareEvent = (e: BackendEvent, society: ShareSociety) => openWhatsApp(eventShareText(toShareEvent(e), society));
+const shareEvent = (e: BackendEvent, society: ShareSociety) => openWhatsApp(eventShareText(toShareEvent(e, society), society));
 const shareNotice = (n: BackendNotice, society: ShareSociety) =>
   openWhatsApp(noticeShareText({ title: n.title, date: formatDate(n.published_at ?? n.created_at), body: n.body }, society));
 
@@ -132,6 +133,21 @@ const NOTICE_COPY_FIELDS: CopyField[] = [
 
 /** A Google Maps link, or "lat, long" coordinates (both accepted in the Location box) */
 const COORDS = /^\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$/;
+
+/**
+ * The place's coordinates inside a full Google Maps link (…/place/…/@22.30,73.18,17z, …?q=22.30,73.18,
+ * …!3d22.30!4d73.18), so the event gets a pin on the app's map too. Short links (maps.app.goo.gl) hide them: null
+ */
+const linkCoords = (link: string): { latitude: number; longitude: number } | null => {
+  const match =
+    link.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) ?? // the place itself
+    link.match(/[?&](?:q|query|ll|destination)=(-?\d+\.\d+)(?:,|%2C)\s*(-?\d+\.\d+)/i) ??
+    link.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/); // the map's centre
+  if (!match) return null;
+  const latitude = Number(match[1]);
+  const longitude = Number(match[2]);
+  return Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 ? { latitude, longitude } : null;
+};
 
 // ---------- Event form (POST / PUT /user/events) ----------
 
@@ -291,10 +307,15 @@ function EventForm({ open, onOpenChange, event }: { open: boolean; onOpenChange:
           value={draft.map_link}
           placeholder="https://maps.app.goo.gl/…  or  22.3072, 73.1812"
           onChange={(e) => {
-            // Coordinates typed / pasted here become the event's pin
+            // Coordinates typed / pasted here become the event's pin; a full Google Maps link is kept and its
+            // coordinates become the pin as well (the app's map shows the place)
             const coords = e.target.value.match(COORDS);
-            if (coords) setDraft((d) => ({ ...d, map_link: '', latitude: Number(coords[1]), longitude: Number(coords[2]) }));
-            else set('map_link', e.target.value);
+            if (coords) {
+              setDraft((d) => ({ ...d, map_link: '', latitude: Number(coords[1]), longitude: Number(coords[2]) }));
+              return;
+            }
+            const pin = /google\.[a-z.]+\/maps|maps\.google\./i.test(e.target.value) ? linkCoords(e.target.value) : null;
+            setDraft((d) => ({ ...d, map_link: e.target.value, ...(pin ?? {}) }));
           }}
         />
         <span className="mt-1 block text-xs text-muted-foreground">
@@ -484,10 +505,10 @@ function EventsTable({ onCreate }: { onCreate: boolean }) {
               items={[
                 ['Date', eventDates(viewing)],
                 ['Time', eventTimes(viewing) || '—'],
-                ['Venue', [viewing.venue_name, viewing.venue_address].filter(Boolean).join(', ')],
+                ['Venue', [viewing.venue_name, viewing.venue_address || society.address].filter(Boolean).join(', ')],
                 [
                   'Location',
-                  <a key="loc" href={eventLocation(toShareEvent(viewing), society).link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-maroon underline">
+                  <a key="loc" href={eventLocation(toShareEvent(viewing, society), society).link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-maroon underline">
                     <MapPin className="h-3.5 w-3.5" />
                     {viewing.map_link || (viewing.latitude != null ? 'Event pin' : society.mapLink ? 'Society location' : 'Search the venue')}
                   </a>,

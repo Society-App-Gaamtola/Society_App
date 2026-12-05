@@ -123,7 +123,7 @@ function DonationEntries() {
         `${t('Mode')}: ${t(d.mode)}`,
         `${t('Status')}: ${t(d.status)}`,
         d.reference ? `${t('Reference')}: ${d.reference}` : null,
-        d.purpose ? `${t('Purpose')}: ${d.purpose}` : null,
+        d.purpose ? `${t('Purpose')}: ${t(d.purpose)}` : null,
         d.note ? `${t('Notes')}: ${d.note}` : null,
       ]
         .filter(Boolean)
@@ -275,7 +275,7 @@ const DonationCard = memo(function DonationCard({ donation, onMenu }: { donation
         </View>
         <View style={styles.metaRow}>
           <MaterialCommunityIcons name={modeIcon[donation.mode]} size={13} color={colors.mutedIcon} />
-          <Text style={styles.meta}>{`${t(donation.mode)}${donation.purpose ? ` · ${donation.purpose}` : ''}`}</Text>
+          <Text style={styles.meta}>{`${t(donation.mode)}${donation.purpose ? ` · ${t(donation.purpose)}` : ''}`}</Text>
         </View>
       </View>
       <View style={styles.right}>

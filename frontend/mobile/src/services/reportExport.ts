@@ -18,13 +18,15 @@ import type { DateRange, Donation, ReportFormat, ReportType } from '../types';
 import { MONTHS, formatDate, formatDateTime, formatRange, fromIsoDay, isInRange } from '../utils/date';
 import { formatRs } from '../utils/format';
 import { t } from '../i18n';
-import { amountLine, escapeHtml, pdfPage, queriesLine, societyRow } from './pdfLayout';
+import { A4, PAGES_TOKEN, escapeHtml, longRange, reportPage } from './pdfLayout';
 
 type Group = { label: string; count: number; amount: number };
 
 type ReportData = {
   type: ReportType;
+  /** The period in the app language (screens, Excel); the PDF prints `range` in English */
   period: string;
+  range: DateRange;
   generatedOn: string;
   totalAmount: number;
   totalCount: number;
@@ -74,6 +76,7 @@ export function buildReportData(donations: Donation[], type: ReportType, range: 
   return {
     type,
     period: formatRange(range),
+    range,
     generatedOn: formatDateTime(new Date()),
     totalAmount: items.reduce((s, d) => s + d.amount, 0),
     totalCount: items.length,
@@ -144,36 +147,32 @@ export async function logoDataUri() {
 }
 
 /**
- * The page every report shares, in the receipt design (pdfLayout): society header, a box with the report / period /
- * entries / date, the total lines, then the report's own tables and a Note
+ * The page every report shares: the admin panel's report design (pdfLayout.reportPage): header, a box with the
+ * report / filters (the period) / records / date / pages, a Summary table with the totals, the report's own tables,
+ * the Note and "End of report"
  */
-function pageHtml({ type, period, generatedOn, entries, totals, body, note, logo }: {
+function pageHtml({ type, range, entries, totals, body, note, logo }: {
   type: ReportType;
-  period: string;
-  generatedOn: string;
+  range: DateRange;
   entries: number;
   totals: [string, string][];
   body: string;
   note?: string;
   logo: string | null;
 }) {
-  const society = escapeHtml(getSocietyInfo().society_name);
-  return pdfPage({
+  return reportPage({
     logo,
     title: type,
-    box: [
-      societyRow('Report', type),
-      [`<b>Period -</b> ${escapeHtml(period)}`, `<span class="grey">Entries - ${entries}</span>`],
-      [`<span class="grey">Date -</span> <b>${escapeHtml(generatedOn)}</b>`, `<span class="grey">Format - PDF</span>`],
-    ],
+    filters: longRange(range.start, range.end),
+    records: entries,
     body: `<div class="item">
-  ${totals.map(([value, label], i) => amountLine(escapeHtml(label), escapeHtml(value), { big: true, tone: i === 0 ? 'ok' : '' })).join('')}
+  <h3>Summary</h3>
+  <table><tr><th>Item</th><th class="num">Value</th></tr>
+  ${totals.map(([value, label]) => `<tr><td>${escapeHtml(label)}</td><td class="num">${escapeHtml(value)}</td></tr>`).join('')}
+  </table>
   ${body}
 </div>`,
-    note:
-      `This is a computer-generated ${escapeHtml(type.toLowerCase())} issued by ${society} for ${escapeHtml(period)}. ` +
-      `${note ?? 'Only verified entries are counted in the totals.'}${queriesLine()}`,
-    thanks: 'Thank you for supporting the society.',
+    extraNote: note ?? 'Only verified entries are counted in the totals.',
   });
 }
 
@@ -194,8 +193,7 @@ ${data.transactions.map((d) => `<tr><td>${formatDate(fromIsoDay(d.date))}</td><t
   }
   return pageHtml({
     type: data.type,
-    period: data.period,
-    generatedOn: data.generatedOn,
+    range: data.range,
     entries: data.totalCount,
     totals: [[formatRs(data.totalAmount), 'Total Donations'], [String(data.totalCount), 'Total Entries']],
     note: 'Verified and pending donations are listed and counted; rejected ones are left out.',
@@ -263,7 +261,18 @@ const fileSafe = (s: string) => s.replace(/[^\w-]+/g, '_');
  */
 export async function savePdf(html: string, name: string, size?: { width: number; height: number }) {
   const { printToFileAsync } = await import('expo-print');
-  const { base64 } = await printToFileAsync({ html, base64: true, ...size });
+  let page = html;
+  if (html.includes(PAGES_TOKEN)) {
+    // A report's box shows "Pages - n": printed once to count them (same layout: the number takes no extra line)
+    const draft = await printToFileAsync({ html: html.split(PAGES_TOKEN).join('1'), ...size });
+    try {
+      new File(draft.uri).delete();
+    } catch {
+      // a file in the print cache: the system clears it
+    }
+    page = html.split(PAGES_TOKEN).join(String(draft.numberOfPages || 1));
+  }
+  const { base64 } = await printToFileAsync({ html: page, base64: true, ...size });
   if (!base64) throw new Error(t('Please try again.'));
   const target = new File(Paths.document, `${name}.pdf`);
   if (target.exists) target.delete();
@@ -281,7 +290,7 @@ async function saveReportFile(
   const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
   const baseName = `${fileSafe(type)}_${stamp}`;
 
-  if (format === 'PDF') return savePdf(html(await logoDataUri()), baseName);
+  if (format === 'PDF') return savePdf(html(await logoDataUri()), baseName, A4);
 
   const target = new File(Paths.document, `${baseName}.xlsx`);
   await target.write(await workbook(), { encoding: 'base64' });
@@ -318,8 +327,7 @@ async function makeExpenseReport(range: DateRange, format: ReportFormat) {
   const html = (logo: string | null) =>
     pageHtml({
       type,
-      period,
-      generatedOn,
+      range,
       entries: items.length,
       note: 'Only verified expenses are counted in the totals; pending ones are listed for reference.',
       totals: [
@@ -395,8 +403,7 @@ async function makeIncomeExpenseSummary(range: DateRange, format: ReportFormat) 
   const html = (logo: string | null) =>
     pageHtml({
       type,
-      period,
-      generatedOn,
+      range,
       entries: income.reduce((n, g) => n + g.count, 0) + spending.reduce((n, g) => n + g.count, 0),
       totals: [
         [formatRs(total('total_donations')), 'Income (Donations)'],

@@ -16,7 +16,7 @@ import { Ionicons } from '../icons';
 import type { EventDraft } from '../types';
 import { formatDate, formatTime, fromIsoDay, startOfDay, toIsoDay } from '../utils/date';
 import { showToast } from '../utils/toast';
-import { useT } from '../i18n';
+import { useLanguage, useT } from '../i18n';
 import { digitsOnly } from '../utils/validation';
 import {
   AppHeader,
@@ -98,12 +98,13 @@ function CreateEventForm() {
   const [copies, setCopies] = useState(start?.translations ?? {});
   const [saving, setSaving] = useState(false);
 
-  // The society's event categories (App Settings), named in the app's language
+  // The society's event categories (App Settings), named in the app's language (reloaded when it changes)
+  const language = useLanguage();
   useEffect(() => {
     getEventCategories()
       .then(({ data }) => setCategories(data.categories))
       .catch(() => {});
-  }, []);
+  }, [language]);
   const { errors, setErrors, clearError, setError, fieldProps } = useFormErrors<Field>();
   // iOS shows the picker in a sheet; Android uses the native dialog.
   const [iosPicker, setIosPicker] = useState<{ mode: PickerMode; value: Date; onPick: (d: Date) => void } | null>(null);

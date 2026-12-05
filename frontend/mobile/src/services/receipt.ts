@@ -7,7 +7,7 @@ import type { MyDonation, ReportFormat } from '../types';
 import { formatDateTime } from '../utils/date';
 import { amountInWords, formatRs } from '../utils/format';
 import { logoDataUri, savePdf } from './reportExport';
-import { A4, amountLine, escapeHtml, longDay, pdfPage, queriesLine, shortDay, societyRow } from './pdfLayout';
+import { A4, amountLine, escapeHtml, longDay, pdfPage, queriesLine, reportPage, shortDay, societyRow } from './pdfLayout';
 
 /** Who the receipt is for (the signed-in member) */
 export type Donor = { name: string; memberId?: string };
@@ -104,20 +104,22 @@ export async function donationSummaryFile(donations: MyDonation[], donor: Donor,
     return target.uri;
   }
 
-  // The PDF is in English, like the receipt: the receipt's design with one line per donation
+  // The PDF is in English, in the report design every PDF report uses (pdfLayout.reportPage)
   const logo = await logoDataUri(); // first: it reloads App Settings' society details
-  const name = escapeHtml(getSocietyInfo().society_name);
-  const donorName = escapeHtml(donor.name);
-  const html = pdfPage({
+  const html = reportPage({
     logo,
     title: 'Donation Summary',
-    greeting: [`Dear ${donorName} ,`, 'Thank you for supporting the society. Here is a summary of your donations.'],
-    box: [
-      societyRow('Donations', String(donations.length)),
-      [`<b>Member -</b> ${donorName}`, `<span class="grey">Member ID - ${escapeHtml(donor.memberId || '-')}</span>`],
-      [`<span class="grey">Date -</span> <b>${longDay(new Date())}</b>`, `<span class="grey">This Year - </span>&nbsp;<b>${formatRs(totals.thisYear)}</b>`],
-    ],
+    filters: `Member - ${donor.name}${donor.memberId ? ` (${donor.memberId})` : ''}`,
+    records: donations.length,
     body: `<div class="item">
+    <h3>Summary</h3>
+    <table><tr><th>Item</th><th class="num">Value</th></tr>
+      <tr><td>Total Donated</td><td class="num">${formatRs(totals.total)}</td></tr>
+      <tr><td>This Year</td><td class="num">${formatRs(totals.thisYear)}</td></tr>
+      <tr><td>Donations</td><td class="num">${donations.length}</td></tr>
+    </table>
+    <div class="words">Amount in words: ${amountInWords(totals.total)}</div>
+    <h3>Donations</h3>
     ${
       donations.length
         ? `<table>
@@ -132,14 +134,8 @@ export async function donationSummaryFile(donations: MyDonation[], donor: Donor,
     </table>`
         : '<p class="empty">No donations yet.</p>'
     }
-    ${amountLine('Total Donated', formatRs(totals.total), { big: true, tone: 'ok' })}
-    ${amountLine('This Year', formatRs(totals.thisYear), { big: true })}
-    <div class="words">Amount in words: ${amountInWords(totals.total)}</div>
   </div>`,
-    note:
-      `This is a computer-generated donation summary issued by ${name} on ${longDay(new Date())}. ` +
-      `Totals count verified donations only; please quote the Receipt No. for any correspondence.${queriesLine()}`,
-    thanks: 'Thank you for supporting the society.',
+    extraNote: 'Totals count verified donations only; please quote the Receipt No. for any correspondence.',
   });
   return savePdf(html, fileName, A4);
 }
