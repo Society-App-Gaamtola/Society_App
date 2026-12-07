@@ -54,6 +54,9 @@ export const editMedia = (id: number, body: { caption?: string; category_id?: nu
 /** Own items only (the Super Admin can remove any). */
 export const deleteMedia = (id: number) => request('DELETE', `/user/media/${id}`);
 
+/** Someone else's item: hidden until the admin reviews it again */
+export const reportMedia = (id: number, reason: string) => request('POST', `/user/media/${id}/report`, { body: { reason } });
+
 /** The moderation view (Media permission): everyone's items in one status, newest first */
 export const getMediaQueue = (page: number, status: ApiMedia['status']) =>
   request<{ media: ApiMedia[]; pagination: Pagination }>('GET', `/user/media?page=${page}&status=${status}`);

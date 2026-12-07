@@ -21,7 +21,7 @@ import { common } from '../styles/common';
 import { colors, fonts, tones, themedStyles } from '../theme';
 import { MEDIA } from '../config';
 import { getEventCategories, type ApiCategory } from '../api/user';
-import { deleteMedia, editMedia, getMedia, saveMedia, type ApiMedia } from '../api/media';
+import { deleteMedia, editMedia, getMedia, reportMedia, saveMedia, type ApiMedia } from '../api/media';
 import { useAuth } from '../context/AuthContext';
 import { cdnImage, mediaFolder, uploadMedia } from '../services/media';
 import { usePagedList } from '../hooks/usePagedList';
@@ -36,6 +36,9 @@ const GAP = 10;
 const PADDING = 16;
 
 type Progress = { done: number; total: number; fraction: number; failed: number };
+
+/** Why a member reports a gallery item (sent in English, shown to the admin) */
+const REPORT_REASONS = ['Offensive or abusive', 'Private or personal details', 'Not related to the society', 'Spam or something else'];
 
 /** Plays a gallery video full screen; only mounted while a video is open. */
 function VideoViewer({ url }: { url: string }) {
@@ -56,6 +59,8 @@ export default function GalleryScreen() {
   const [categories, setCategories] = useState<ApiCategory[]>([]);
   const [filter, setFilter] = useState(ALL);
   const [viewing, setViewing] = useState<ApiMedia | null>(null);
+  // Someone else's item being reported (the reason sheet is open)
+  const [reporting, setReporting] = useState<ApiMedia | null>(null);
   const [choosingCategory, setChoosingCategory] = useState<ImagePicker.ImagePickerAsset[] | null>(null);
   const [progress, setProgress] = useState<Progress | null>(null);
   const { user } = useAuth();
@@ -182,6 +187,23 @@ export default function GalleryScreen() {
       },
     ]);
 
+  // Report: close the viewer first (a sheet over the full-screen viewer is unreliable on Android), then pick a reason
+  const startReport = (item: ApiMedia) => {
+    setViewing(null);
+    setReporting(item);
+  };
+
+  // The reason goes to the admin in English (the panel's language)
+  const sendReport = async (item: ApiMedia, reason: string) => {
+    try {
+      const { message } = await reportMedia(item.id, reason);
+      refresh();
+      Alert.alert(t('Reported'), message);
+    } catch (e) {
+      Alert.alert(t('Could not report'), e instanceof Error ? t(e.message) : t('Please try again.'));
+    }
+  };
+
   const renderItem = useCallback(
     ({ item }: { item: ApiMedia }) => <Tile item={item} size={tile} onOpen={setViewing} />,
     [tile],
@@ -289,11 +311,34 @@ export default function GalleryScreen() {
                     <Text style={styles.viewerActionText}>{t('Delete')}</Text>
                   </Pressable>
                 </View>
+              ) : viewing.status === 'approved' ? (
+                // Someone else's item (Google Play's user-content rule): it is hidden until the admin reviews it
+                <View style={styles.viewerActions}>
+                  <Pressable style={styles.viewerAction} onPress={() => startReport(viewing)} accessibilityRole="button">
+                    <Ionicons name="flag-outline" size={18} color={colors.white} />
+                    <Text style={styles.viewerActionText}>{t('Report')}</Text>
+                  </Pressable>
+                </View>
               ) : null}
             </>
           ) : null}
         </View>
       </Modal>
+
+      <ActionSheet
+        visible={!!reporting}
+        title="Why are you reporting this?"
+        actions={REPORT_REASONS.map((reason) => ({
+          label: reason,
+          icon: 'flag-outline',
+          onPress: () => {
+            const item = reporting;
+            setReporting(null);
+            if (item) sendReport(item, reason);
+          },
+        }))}
+        onClose={() => setReporting(null)}
+      />
 
       <Modal visible={!!editing} transparent animationType="fade" onRequestClose={() => setEditing(null)}>
         <KeyboardAvoidingView style={styles.sheetWrap} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>

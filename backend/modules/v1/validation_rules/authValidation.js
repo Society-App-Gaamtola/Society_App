@@ -105,7 +105,20 @@ const deviceTokenSchema = Joi.object({
   device_token: Joi.string().trim().max(512).allow(null, "").required(),
 });
 
+// Delete Account: the current password, asked again (the app's Settings and the /delete-account web page)
+const deleteAccountSchema = Joi.object({
+  password: Joi.string().max(constant.PASSWORD_MAX_LENGTH).required(),
+});
+
+// The /delete-account web page: the account is found by its email
+const deleteAccountPageSchema = Joi.object({
+  email: Joi.string().trim().lowercase().email().max(256).required(),
+  password: Joi.string().max(constant.PASSWORD_MAX_LENGTH).required(),
+});
+
 export default {
+  deleteAccountSchema,
+  deleteAccountPageSchema,
   deviceTokenSchema,
   signupSchema,
   loginSchema,

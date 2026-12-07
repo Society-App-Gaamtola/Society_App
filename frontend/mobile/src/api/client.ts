@@ -1,7 +1,9 @@
 import { API_KEY, API_URL } from '../config';
 import { getAppLanguage } from '../i18n';
 
-const TIMEOUT_MS = 20000;
+// Render's free plan sleeps when idle and takes up to about a minute to wake: the first request must wait that long
+// instead of showing "Could not reach the server" (e.g. to a Google Play reviewer)
+const TIMEOUT_MS = 70000;
 
 const API_ORIGIN = API_URL.replace(/\/api\/.*$/, '');
 

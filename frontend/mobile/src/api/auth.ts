@@ -86,5 +86,8 @@ export const changePassword = (fields: { old_password: string; new_password: str
 
 export const logout = () => request('DELETE', '/auth/logout');
 
+/** Settings → Delete Account: removes the account's personal data and logs out every device */
+export const deleteAccount = (password: string) => request('DELETE', '/auth/account', { body: { password } });
+
 /** This phone's Expo push token for the logged-in session (null turns push off for this phone) */
 export const saveDeviceToken = (device_token: string | null) => request('PUT', '/auth/device-token', { body: { device_token } });

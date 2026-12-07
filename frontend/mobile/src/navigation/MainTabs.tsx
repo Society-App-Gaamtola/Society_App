@@ -33,6 +33,7 @@ const SHARED_SCREENS: { name: keyof SharedStackParams; getComponent: () => React
   { name: 'Settings', getComponent: () => require('../screens/SettingsScreen').default },
   { name: 'EditProfile', getComponent: () => require('../screens/EditProfileScreen').default },
   { name: 'ChangePassword', getComponent: () => require('../screens/ChangePasswordScreen').default },
+  { name: 'DeleteAccount', getComponent: () => require('../screens/DeleteAccountScreen').default },
   { name: 'ChangeEmail', getComponent: () => require('../screens/ChangeEmailScreen').default },
   { name: 'CreateEvent', getComponent: () => require('../screens/CreateEventScreen').default },
   { name: 'MyEvents', getComponent: () => require('../screens/MyEventsScreen').default },

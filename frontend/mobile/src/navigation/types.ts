@@ -10,6 +10,8 @@ export type SharedStackParams = {
   Settings: undefined;
   EditProfile: undefined;
   ChangePassword: undefined;
+  /** Settings → Delete Account (Google Play rule) */
+  DeleteAccount: undefined;
   ChangeEmail: undefined;
   /** draft: a copy to start from (duplicate) or the event being edited (editId) */
   CreateEvent: { draft?: EventDraft; editId?: number } | undefined;

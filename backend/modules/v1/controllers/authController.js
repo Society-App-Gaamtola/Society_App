@@ -45,6 +45,10 @@ const authController = {
     async saveDeviceToken(request, res) {
         return authModule.saveDeviceToken(request, res);
     },
+
+    async deleteAccount(request, res) {
+        return authModule.deleteAccount(request, res);
+    },
 };
 
 export default authController;

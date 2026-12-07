@@ -198,4 +198,4 @@ const createContentMailTemplate = ({ society = {}, heading, title, details = [],
   });
 };
 
-export { createOtpWmailTemplate, createContentMailTemplate };
+export { createOtpWmailTemplate, createContentMailTemplate, escapeHtml };

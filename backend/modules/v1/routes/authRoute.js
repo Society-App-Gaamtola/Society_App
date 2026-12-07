@@ -15,6 +15,7 @@ const {
   verifyEmailChangeSchema,
   changePasswordSchema,
   deviceTokenSchema,
+  deleteAccountSchema,
 } = schemas;
 
 const authRoutes = express.Router();
@@ -64,5 +65,15 @@ authRoutes.put("/device-token", anyRole, middleware.validateJoi(deviceTokenSchem
 
 // Logs out every other device of this user (this one stays logged in)
 authRoutes.put("/change-password", anyRole, middleware.validateJoi(changePasswordSchema), authController.changePassword);
+
+// The app's Settings → Delete Account (Play Store rule). Members and executives; the Super Admin's account can't be
+// deleted. The web page /delete-account (pageRoute.js) does the same without the app
+authRoutes.delete(
+  "/account",
+  middleware.allowedRoles(EXECUTIVE, MEMBER),
+  authLimits.login,
+  middleware.validateJoi(deleteAccountSchema),
+  authController.deleteAccount,
+);
 
 export default authRoutes;

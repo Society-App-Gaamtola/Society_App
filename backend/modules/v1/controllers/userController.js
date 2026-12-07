@@ -41,6 +41,10 @@ const userController = {
         return userModule.deleteMedia(request, res);
     },
 
+    async reportMedia(request, res) {
+        return userModule.reportMedia(request, res);
+    },
+
     async getNotifications(request, res) {
         return userModule.getNotifications(request, res);
     },

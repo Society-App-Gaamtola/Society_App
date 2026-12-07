@@ -79,6 +79,11 @@ const editMediaSchema = Joi.object({
   event_id: Joi.number().integer().min(1).allow(null),
 }).min(1);
 
+// A member reports another member's gallery item (abusive, private, wrong): why, shown to the admin
+const reportMediaSchema = Joi.object({
+  reason: Joi.string().trim().min(1).max(constant.REPORT_REASON_MAX_LENGTH).required(),
+});
+
 // ---------- Member features ----------
 
 const notificationListSchema = Joi.object({
@@ -139,6 +144,7 @@ const familyMemberSchema = Joi.object({
 });
 
 export default {
+  reportMediaSchema,
   familyMemberSchema,
   eventListSchema,
   noticeListSchema,

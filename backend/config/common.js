@@ -165,11 +165,11 @@ const common = {
 
     // An alert to every Super Admin (in-app notification), when that alert is switched on in the settings
     // (settingKey = notify_new_member / notify_donation / notify_executive_request / notify_media_upload /
-    // notify_expense). Never throws
+    // notify_expense; null = always, e.g. a reported gallery item). Never throws
     async notifyAdmins(settingKey, title, message = "", ref_type = null, ref_id = null) {
         try {
             const settings = await common.getSettings();
-            if (!settings[settingKey]) return;
+            if (settingKey && !settings[settingKey]) return;
             const [admins] = await db.query(
                 `SELECT u.id FROM users u JOIN roles r ON r.id = u.role_id
                  WHERE r.code = ? AND u.is_deleted = 0 AND u.status = 'active'`,

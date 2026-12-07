@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Alert, StyleSheet, Text } from 'react-native';
+import { Alert, Linking, StyleSheet, Text } from 'react-native';
+import { PRIVACY_POLICY_URL, TERMS_URL } from '../config';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as authApi from '../api/auth';
 import type { ImageFile } from '../api/auth';
@@ -114,9 +115,23 @@ export default function ProfileSetupScreen({ navigation, route }: Props) {
         onChange={setAgreed}
         style={styles.terms}
         label={
+          // The sentence in the app language; {terms} / {privacy} become links to the backend's page
           <Text style={styles.termsText}>
-            I agree to the <Text style={styles.termsBold}>{t('Terms of Use')}</Text> and{' '}
-            <Text style={styles.termsBold}>{t('Privacy Policy')}</Text>.
+            {t('I agree to the {terms} and {privacy}.')
+              .split(/(\{terms\}|\{privacy\})/)
+              .map((part, i) =>
+                part === '{terms}' || part === '{privacy}' ? (
+                  <Text
+                    key={i}
+                    style={styles.termsLink}
+                    onPress={() => Linking.openURL(part === '{terms}' ? TERMS_URL : PRIVACY_POLICY_URL).catch(() => {})}
+                  >
+                    {t(part === '{terms}' ? 'Terms of Use' : 'Privacy Policy')}
+                  </Text>
+                ) : (
+                  part
+                ),
+              )}
           </Text>
         }
       />
@@ -134,5 +149,5 @@ const styles = themedStyles(() => ({
   faded: { opacity: 0.5 },
   terms: { marginTop: spacing.md, alignItems: 'flex-start' },
   termsText: { flexShrink: 1, fontFamily: fonts.regular, fontSize: 12, lineHeight: 18, color: colors.textDark },
-  termsBold: { fontFamily: fonts.semiBold },
+  termsLink: { fontFamily: fonts.semiBold, color: colors.primary, textDecorationLine: 'underline' },
 }));

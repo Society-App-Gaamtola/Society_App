@@ -9,6 +9,7 @@ import authRoutes from "./modules/v1/routes/authRoute.js";
 import userRoutes from "./modules/v1/routes/userRoute.js";
 import executiveRoutes from "./modules/v1/routes/executiveRoute.js";
 import adminRoutes from "./modules/v1/routes/adminRoute.js";
+import pageRoutes from "./modules/v1/routes/pageRoute.js";
 import startCronJobs from "./config/cron.js";
 import constant from "./config/constant.js";
 
@@ -37,6 +38,9 @@ app.use(express.text({ type: "text/plain" })); // encrypted bodies arrive as tex
 app.use(middleware.extractHeaderLanguage);
 
 app.use("/uploads", express.static("uploads"));
+
+// Public web pages for Google Play: /privacy-policy and /delete-account (HTML, no api-key / token)
+app.use("/", pageRoutes);
 
 app.use(middleware.checkApi);
 app.use(middleware.decryption);

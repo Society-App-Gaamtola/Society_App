@@ -168,6 +168,20 @@ const en = {
 	notify_role_executive: "You are now an executive member",
 	notify_role_member: "Your executive access has been removed",
 	notify_executive_request_rejected: "Your executive request was not approved",
+	// Account deletion (app: DELETE /auth/account, web page: /delete-account) and reporting a gallery item
+	rest_account_deleted: "Your account has been deleted",
+	rest_media_reported: "Thank you. The item is hidden until the admin reviews it",
+	rest_media_report_own: "This is your own item. You can delete it instead",
+	notify_admin_media_reported: "A photo / video was reported",
+	page_delete_title: "Delete your account",
+	page_delete_intro: "Enter the email and password of your {society} app account. The account is deleted at once and logged out of every phone.",
+	page_delete_removed: "Deleted: your name, email, mobile number, address, profile photo, family members, gallery uploads, notifications and devices.",
+	page_delete_kept: "Kept for the society's accounts: your donation and executive request records, without your name or contact details.",
+	page_delete_app_hint: "You can also do this in the app: Settings → Delete Account.",
+	page_email: "Email",
+	page_password: "Password",
+	page_delete_button: "Delete my account",
+	page_delete_confirm: "This cannot be undone. Delete your account?",
 
 	// Event categories: category_<event_categories.code>. The database keeps only the English name
 	category_aarti: "Aarti",

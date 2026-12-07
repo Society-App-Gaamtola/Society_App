@@ -501,6 +501,64 @@ const authModule = {
         }
     },
 
+    // DELETE /auth/account: the user deletes their own account (the app's Settings → Delete Account). The password is
+    // asked again
+    async deleteAccount(request, res) {
+        try {
+            const user = await common.getUserDetails({ id: request.loginUser.id });
+            if (!user) {
+                return middleware.sendError(res, "rest_user_not_found");
+            }
+            if (!(await bcrypt.compare(request.body.password, user.password_hash))) {
+                return middleware.sendError(res, "rest_old_password_incorrect");
+            }
+            const errorKey = await this.eraseAccount(user);
+            return errorKey ? middleware.sendError(res, errorKey) : middleware.sendSuccess(res, "rest_account_deleted");
+        } catch (error) {
+            return middleware.sendServerError(res, "deleteAccount", error);
+        }
+    },
+
+    // Deletes an account's personal data: the app's Delete Account and the /delete-account web page (pageModule).
+    // The users row stays, because donations, events and notices point to it, but its name, email, mobile and
+    // password are replaced (constant.DELETED_ACCOUNT), so the same email / mobile can sign up again.
+    // Kept for the society's accounts: donations and executive requests (without the reason or the proof).
+    // Returns an error message key, or null when done
+    async eraseAccount(user) {
+        if (user.role === constant.ROLES.SUPER_ADMIN) {
+            return "rest_super_admin_protected";
+        }
+        const { NAME, EMAIL_DOMAIN, MOBILE_PREFIX } = constant.DELETED_ACCOUNT;
+        // A password nobody knows
+        const password_hash = await bcrypt.hash(crypto.randomBytes(32).toString("hex"), BCRYPT_ROUNDS);
+        await db.transaction(async (tx) => {
+            await query.updateQuery("users", {
+                full_name: NAME,
+                email: `deleted_${user.id}@${EMAIL_DOMAIN}`,
+                mobile: `${MOBILE_PREFIX}${user.id}`,
+                password_hash,
+                email_verified_at: null,
+                last_login_at: null,
+                is_active: 0,
+                is_deleted: 1,
+            }, "id = ?", [user.id], tx);
+            await query.updateQuery("user_profiles", {
+                address_line1: null, address_line2: null, area: null, city: null, state: null, pincode: null,
+                photo_url: null, directory_visible: 0, mobile_visible: 0, email_visible: 0,
+            }, "user_id = ?", [user.id], tx);
+            await query.updateQuery("media_items", { is_deleted: 1 }, "uploaded_by = ?", [user.id], tx);
+            await query.updateQuery("executive_applications", { reason: null, payment_proof_url: null }, "user_id = ?", [user.id], tx);
+            await tx.query("DELETE FROM otp_codes WHERE user_id = ? OR destination = ?", [user.id, user.email]);
+            for (const table of [
+                "family_members", "user_devices", "notification_recipients", "notice_recipients", "event_volunteers",
+                "declaration_acceptances", "executive_permissions",
+            ]) {
+                await tx.query(`DELETE FROM ${table} WHERE user_id = ?`, [user.id]);
+            }
+        });
+        return null;
+    },
+
     async logout(request, res) {
         try {
             const token = middleware.getBearerToken(request);

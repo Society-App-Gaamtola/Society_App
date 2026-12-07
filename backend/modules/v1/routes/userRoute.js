@@ -9,7 +9,7 @@ import constant from "../../../config/constant.js";
 const {
   eventListSchema, noticeListSchema, saveMediaSchema, mediaListSchema, editMediaSchema,
   notificationListSchema, notificationSettingsSchema, memberListSchema, donationListSchema, donationSchema, donationPaymentSchema,
-  executiveRequestSchema, familyMemberSchema,
+  executiveRequestSchema, familyMemberSchema, reportMediaSchema,
 } = schemas;
 const {
   eventSchema, noticeSchema, reviewSchema, eventStatusSchema, eventFeaturedSchema, noticeStatusSchema, eventPlanSchema, eventPlanListSchema,
@@ -76,6 +76,9 @@ userRoutes.get("/media/:id", allUsers, userController.getMediaDetails);
 userRoutes.put("/media/:id", allUsers, middleware.validateJoi(editMediaSchema), userController.editMedia);
 // Own items, or the Super Admin
 userRoutes.delete("/media/:id", allUsers, userController.deleteMedia);
+
+// Any member reports someone else's gallery item: it is hidden (back to pending) and the Super Admin is alerted
+userRoutes.post("/media/:id/report", allUsers, middleware.validateJoi(reportMediaSchema), userController.reportMedia);
 // Body: action (approve | reject), reason (required to reject). Works on any status
 // The Super Admin, or an executive given the Media section
 userRoutes.put("/media/:id/review", executives, mediaSection, middleware.validateJoi(reviewSchema), executiveController.reviewMedia);

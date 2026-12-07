@@ -7,6 +7,11 @@ export const MIN_EXECUTIVE_DONATION = 10000;
 export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:5020/api/v1';
 export const API_KEY = process.env.EXPO_PUBLIC_API_KEY ?? '';
 
+/** The backend's public web pages (Google Play): Privacy Policy + Terms of Use, and account deletion without the app */
+const SITE_URL = API_URL.replace(/\/api\/v1\/?$/, '');
+export const PRIVACY_POLICY_URL = `${SITE_URL}/privacy-policy`;
+export const TERMS_URL = `${SITE_URL}/privacy-policy#terms`;
+
 /** Defaults until App Settings' names arrive (services/appInfo.ts → useAppInfo / getSocietyInfo) */
 export const SOCIETY_NAME = 'Shri Gaamtoda Yuvak Mitra Mandal';
 export const SOCIETY_NAME_GU = 'શ્રી ગામટોળા યુવક મિત્ર મંડળ';

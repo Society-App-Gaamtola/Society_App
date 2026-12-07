@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Linking, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { HomeStackParamList, RootStackParamList } from '../navigation/types';
 import { common } from '../styles/common';
 import { colors, fonts, tones, type Language, themedStyles } from '../theme';
-import { APP_VERSION } from '../config';
+import { APP_VERSION, PRIVACY_POLICY_URL, TERMS_URL } from '../config';
 import { useAppInfo } from '../services/appInfo';
 import { getNotificationSettings, saveNotificationSettings, type NotificationSettings } from '../api/user';
 import { showToast } from '../utils/toast';
@@ -76,6 +76,13 @@ export default function SettingsScreen() {
     { key: 'profile', label: 'Edit Profile', hint: 'Name, address and photo', icon: 'person-outline', onPress: () => navigation.navigate('EditProfile') },
     { key: 'email', label: 'Change Email', hint: 'Verified with an OTP', icon: 'mail-outline', tone: tones.info, onPress: () => navigation.navigate('ChangeEmail') },
     { key: 'password', label: 'Change Password', hint: 'Keep your account secure', icon: 'key-outline', tone: tones.warning, onPress: () => navigation.navigate('ChangePassword') },
+    { key: 'delete', label: 'Delete Account', hint: 'Remove your account and personal data', icon: 'trash-outline', tone: tones.danger, onPress: () => navigation.navigate('DeleteAccount') },
+  ];
+
+  // The backend's public pages (also given to Google Play)
+  const legal: MenuItem[] = [
+    { key: 'privacy', label: 'Privacy Policy', icon: 'shield-checkmark-outline', tone: tones.info, onPress: () => Linking.openURL(PRIVACY_POLICY_URL).catch(() => {}) },
+    { key: 'terms', label: 'Terms of Use', icon: 'document-text-outline', tone: tones.info, onPress: () => Linking.openURL(TERMS_URL).catch(() => {}) },
   ];
 
   const languages: MenuItem[] = LANGUAGES.map(({ code, label }) => ({
@@ -106,6 +113,7 @@ export default function SettingsScreen() {
         <MenuGroup title="Language" items={languages} />
         <Text style={styles.hint}>{t('The whole app, categories and messages from the server switch at once.')}</Text>
         <MenuGroup title="Notifications" items={notifications} />
+        <MenuGroup title="About" items={legal} />
 
         <View style={styles.about}>
           <Text style={styles.aboutName}>{societyName}</Text>

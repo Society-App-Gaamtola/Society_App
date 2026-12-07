@@ -625,6 +625,31 @@ const userModule = {
         }
     },
 
+    // POST /user/media/:id/report: a member reports someone else's approved item (Play's user-content rule). It goes
+    // back to "pending", so it is hidden until the admin approves it again (Media Approval) or rejects it, and every
+    // Super Admin is alerted with the reason
+    async reportMedia(request, res) {
+        try {
+            const id = routeId(request);
+            const item = id ? await findMedia(id) : null;
+            if (!item || item.status !== MEDIA_STATUS.APPROVED) {
+                return middleware.sendError(res, "rest_media_not_found");
+            }
+            if (item.uploaded_by === request.loginUser.id) {
+                return middleware.sendError(res, "rest_media_report_own");
+            }
+
+            await query.updateQuery("media_items", { status: MEDIA_STATUS.PENDING, moderated_by: null, moderated_at: null }, "id = ?", [id]);
+            // Who reported it, for the admin (the token's name can be older than the profile)
+            const [[reporter]] = await db.query("SELECT full_name, member_code FROM users WHERE id = ?", [request.loginUser.id]);
+            const by = [reporter?.full_name, reporter?.member_code].filter(Boolean).join(" · ");
+            common.notifyAdmins(null, "notify_admin_media_reported", by ? `${request.body.reason} (${by})` : request.body.reason, "media", id);
+            return middleware.sendSuccess(res, "rest_media_reported");
+        } catch (error) {
+            return middleware.sendServerError(res, "reportMedia", error);
+        }
+    },
+
     // For the category filter on the events page, in the app's language
     async getEventCategories(request, res) {
         try {

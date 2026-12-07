@@ -75,6 +75,9 @@ export default {
     USERNAME_MAX_LENGTH: 100,
     ADDRESS_MAX_LENGTH: 256,
     DEFAULT_COUNTRY_CODE: "+91",
+    // A deleted account (DELETE /auth/account, the /delete-account web page): the users row stays for the donation
+    // records that point to it, but its name, email and mobile are replaced (the email and mobile can sign up again)
+    DELETED_ACCOUNT: { NAME: "Deleted member", EMAIL_DOMAIN: "deleted.invalid", MOBILE_PREFIX: "del" },
 
     // users.signup_step → the `steps` number the app receives
     SIGNUP_STEPS: { otp_pending: 0, profile_pending: 1, completed: 2 },
@@ -174,6 +177,8 @@ export default {
     // Photos from these roles are published straight away; members' photos wait for approval
     MEDIA_AUTO_APPROVE_ROLES: ["super_admin", "executive"],
     CAPTION_MAX_LENGTH: 256,
+    // Why a member reports a gallery item (POST /user/media/:id/report)
+    REPORT_REASON_MAX_LENGTH: 256,
 
     // ---------- Donations ----------
     // gateway = card / net banking: not offered (the app pays by UPI or cash only); kept for the column's old values

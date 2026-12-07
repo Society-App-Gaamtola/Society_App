@@ -118,6 +118,10 @@ cd frontend\admin; npm run dev     # http://localhost:3000 (needs the backend ru
     `armeabi-v7a` + `arm64-v8a` (real phones; `x86` / `x86_64` are emulators only and were ~42 MB), and
     `useLegacyPackaging: true` compresses the native libraries inside the APK. The Play Store needs an `.aab` instead
     (it sends each phone only its own part).
+  - **Blocked permissions** (`app.json` → `android.blockedPermissions`, 2026-12-05, Play review): `CAMERA` and
+    `RECORD_AUDIO` (added by expo-image-picker; the app only picks from the gallery, it never opens the camera),
+    `SYSTEM_ALERT_WINDOW` and `WRITE_EXTERNAL_STORAGE`. If a screen ever takes a photo with the camera, take `CAMERA`
+    off this list (and add a permission text). `READ_EXTERNAL_STORAGE` stays (gallery picking on Android 12 and older).
   - **Play Store build** (`.aab`): `npx eas-cli@latest build -p android --profile production` (`app-bundle`,
     `autoIncrement` raises `android.versionCode` in `app.json` on every build). The `production` EAS environment needs
     its own `EXPO_PUBLIC_API_KEY` (`npx eas-cli@latest env:create --environment production`), else every call is refused.
@@ -153,7 +157,8 @@ backend/
     routes/<area>Route.js      URL → [allowedRoles] → [multer] → validateJoi(schema) → controller
                                areas: auth (login/profile), user (events, notices, gallery: one URL per item for
                                every role, writes limited by allowedRoles), executive (Super Admin: member roles and
-                               executive requests), admin (panel login + dashboard)
+                               executive requests), admin (panel login + dashboard), page (the public HTML pages
+                               for Google Play: /privacy-policy, /delete-account; templates in config/pages.js)
     validation_rules/<area>Validation.js   Joi schemas
     controllers/<area>Controller.js        one-line pass-through to the module
     module/<area>Module.js                 all logic + SQL
@@ -168,7 +173,12 @@ backend/
 
 1. `cors` (origin `ADMIN_PANEL_URL`), JSON / urlencoded / `text/plain` body parsers
 2. `extractHeaderLanguage`: `Accept-Language` → `req.lang` = `en` | `hi` | `gu` (default `en`)
-3. `/uploads` static files
+3. `/uploads` static files, then the **public web pages** (`pageRoute.js`, HTML, no api-key / token, Google Play):
+   - `GET /privacy-policy`: Privacy Policy + Terms of Use (`#terms`), English, with App Settings' name / address /
+     contact. Play Console's privacy policy URL; the app links to it (Settings → About, sign-up's terms checkbox).
+     **Change `config/pages.js` (and `POLICY_UPDATED`) when the app starts collecting something new.**
+   - `GET /delete-account` (`?lang=en|hi|gu`) + `POST /delete-account` (form: email, password; `authLimits`): the
+     same deletion as the app's `DELETE /auth/account`. Play Console's "Delete account URL".
 4. `checkApi`: header `api-key` must equal `API_KEY`, otherwise HTTP 401, code -1
 5. `decryption`: a `text/plain` body is AES-CBC encrypted JSON (KEY/IV in `.env`, see `enc_dec.html`). JSON and
    multipart bodies pass through
@@ -446,7 +456,7 @@ API field ↔ column:
     - A new executive (role API or approved request) gets `DEFAULT_EXECUTIVE_SECTIONS` (events, notices). Back to
       member → every permission removed (`changeRole` → `common.savePermissions`).
 
-## All APIs (96) – base `/api/v1`
+## All APIs (98) – base `/api/v1`
 
 Headers on every call:
 - `api-key` (always)
@@ -474,6 +484,7 @@ profile on start and when it comes back to the foreground, so a permission chang
 | PUT `/edit-profile` | any role | all optional: `username, address, email, profile_image_url`; `mobile_number` and `country_code` are refused | `{ userData }`, or with a new email `{ userData, new_email, resend_after_seconds }` (OTP mailed) |
 | POST `/verify-email-change` | any role | `email, otp` | `{ userData }` |
 | PUT `/change-password` | any role | `old_password, new_password, confirm_password` | – . Logs out the user's other devices |
+| DELETE `/account` | executive, member (`authLimits.login`) | `password` | – . Delete Account (Google Play rule, app: Settings → Delete Account). `authModule.eraseAccount` (also used by the `/delete-account` web page), one transaction: the `users` row stays (donations, events, notices point to it) with `full_name` = "Deleted member", email `deleted_<id>@deleted.invalid`, mobile `del<id>`, a random password, `is_deleted = 1` (so the email / mobile can sign up again); profile address / photo cleared; family members, devices, OTPs, notification copies, notice recipients, event volunteers, declarations and permissions deleted; gallery items soft-deleted; executive requests keep the amount but lose the reason and proof. Donations are kept as they are (accounts). The member code stays. Super Admin → `rest_super_admin_protected` |
 | PUT `/device-token` | any role | `device_token` (the phone's Expo push token; null / "" = push off for this phone) | – . Saved on this token's session (`user_devices.fcm_token`); taken off any other session that had it |
 
 Device fields (all optional): `device_token` (FCM), `device_type`, `device_name`, `device_model`, `os_version`, `uuid`, `ip`.
@@ -507,6 +518,7 @@ super_admin) unless the row says **executives** (super_admin + executive) or **s
 | GET `/media/:id` | – | `{ media }`. The Super Admin gets any item in any status with the moderation fields; others an approved item or their own (code 0 `rest_media_not_found`) |
 | PUT `/media/:id` | own items only. At least one of `caption, category_id, event_id` (null unlinks) | `{ media }`. A member's edited item goes back to `pending` |
 | DELETE `/media/:id` | own item, or the Super Admin. Soft delete (the Cloudinary file stays) | – |
+| POST `/media/:id/report` | `reason` (the app sends one of its English reasons). Someone else's **approved** item only (own → `rest_media_report_own`, not approved → `rest_media_not_found`) | – . Google Play's user-content rule: the item goes back to `pending` (hidden until Media Approval approves or rejects it) and every Super Admin gets `notify_admin_media_reported` with the reason + reporter (always, no setting). No report table: a member could hide an item, but the admin simply approves it again |
 | PUT `/media/:id/review` | **superAdmin**. `action`: `approve` \| `reject`, `reason` (required to reject). Works on any status (an approved item can be taken down) | `{ media }` |
 | GET `/notifications` | `page, limit, type (event\|notice\|donation\|general)` | `{ notifications: [{ id, type, priority, title, body, ref_type (event\|notice\|media), ref_id, created_at, is_read, read_at }], unread_count, pagination }`. System titles (`notify_*` keys) are translated |
 | PUT `/notifications/:id/read` | – (only the user's own copy) | – |
@@ -757,6 +769,11 @@ Notice flow:
 
 - **Mobile** (`frontend/mobile/src`):
   - `api/client.ts` sends `api-key`, `Accept-Language` and `Authorization`, and throws `ApiError` unless the code is 1 or 5. Code -1 → session expired.
+    It waits up to 70 s (`TIMEOUT_MS`): Render's free plan takes about a minute to wake up.
+  - **Google Play** (2026-12-05): Settings → **Delete Account** (`DeleteAccountScreen`, password + confirmation,
+    `DELETE /auth/account`) and **About → Privacy Policy / Terms of Use** (the backend's `/privacy-policy`,
+    `PRIVACY_POLICY_URL` / `TERMS_URL` in `config/index.ts`, built from `EXPO_PUBLIC_API_URL`); the sign-up's terms
+    sentence links to both; the gallery viewer has **Report** on other members' items (`POST /user/media/:id/report`).
   - API calls are in `api/auth.ts`, `api/user.ts`, `api/member.ts`, `api/media.ts` and `api/executive.ts` (executive
     screens: events they create, notices, Event Planning, donation entries, finance and reports).
   - The app's own UI text is in `i18n/strings.ts`; screens are in `screens/`; `config/index.ts` reads `EXPO_PUBLIC_*`.
