@@ -268,11 +268,13 @@ export type AdminMemberDetails = {
 export type EventStatusCode = 'draft' | 'scheduled' | 'posted' | 'cancelled';
 
 /** An event as GET /user/events?manage=true returns it (management view) */
+/** An app language: the one an event's / notice's text is typed in (source_lang), or one of its copies */
+export type ContentLang = 'en' | 'gu' | 'hi';
 /**
- * The Gujarati / Hindi copies of an event's / notice's text, typed by its creator (content_translations):
- * { gu: { title: '…', description: '…' }, hi: { … } }
+ * The copies of an event's / notice's text in its other two languages, typed by its creator (content_translations):
+ * { en: { title: '…', description: '…' }, hi: { … } }
  */
-export type ContentCopies = Partial<Record<'gu' | 'hi', Record<string, string>>>;
+export type ContentCopies = Partial<Record<ContentLang, Record<string, string>>>;
 
 export type BackendEvent = {
   id: number;
@@ -294,7 +296,8 @@ export type BackendEvent = {
   is_featured: 0 | 1;
   event_status: 'upcoming' | 'ongoing' | 'completed';
   category: { id: number; code: string; name: string; color: string };
-  /** The Gujarati / Hindi copies stored with it */
+  /** The language its own text is typed in (app language of its creator; the panel: en), and the other two copies */
+  source_lang: ContentLang;
   translations?: ContentCopies;
   status: EventStatusCode;
   publish_at: string | null;
@@ -326,7 +329,8 @@ export type BackendNotice = {
   email_members: 0 | 1;
   recipient_count: number;
   recipient_ids?: number[];
-  /** The Gujarati / Hindi copies stored with it */
+  /** The language its own text is typed in, and the copies in the other two */
+  source_lang: ContentLang;
   translations?: ContentCopies;
   created_by: number;
   created_by_name: string | null;

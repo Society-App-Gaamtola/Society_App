@@ -5,33 +5,53 @@ import { Languages } from 'lucide-react';
 import { Field } from '@/components/common';
 import { Input, Textarea } from '@/components/ui/primitives';
 import { cn } from '@/lib/utils';
-import type { ContentCopies } from '@/types';
+import type { ContentCopies, ContentLang } from '@/types';
 
-const LANGS = [
+const LANGS: { value: ContentLang; label: string; font: string }[] = [
+  { value: 'en', label: 'English', font: '' },
   { value: 'gu', label: 'ગુજરાતી', font: 'font-gujarati' },
   { value: 'hi', label: 'हिन्दी', font: '' },
-] as const;
+];
+/** The languages an item's copies are typed in: every app language except the one its own text is in */
+const otherLanguages = (source: ContentLang) => LANGS.filter((l) => l.value !== source);
 
 export type CopyField = { key: string; label: string; multiline?: boolean; maxLength: number };
 
 /**
- * The Gujarati and Hindi copies of an event's / notice's text, typed with it and saved in the database
- * (content_translations). Members who use the app in that language see them; an empty field shows the English text
+ * The copies of an event's / notice's text in its other two languages, typed with it and saved in the database
+ * (content_translations). `source` is the language the form's own fields are in: English for a new item from the
+ * panel, the item's own for an edit (one posted from the app in Gujarati gets English and Hindi here). Members who use
+ * the app in a copy's language see it; an empty field shows the text as typed
  */
-export function TranslationInputs({ fields, value, onChange }: { fields: CopyField[]; value: ContentCopies; onChange: (next: ContentCopies) => void }) {
-  const [lang, setLang] = useState<'gu' | 'hi'>('gu');
+export function TranslationInputs({
+  source,
+  fields,
+  value,
+  onChange,
+}: {
+  source: ContentLang;
+  fields: CopyField[];
+  value: ContentCopies;
+  onChange: (next: ContentCopies) => void;
+}) {
+  const others = otherLanguages(source);
+  const [picked, setLang] = useState<ContentLang>(others[0].value);
+  const lang = others.some((l) => l.value === picked) ? picked : others[0].value;
   const font = LANGS.find((l) => l.value === lang)?.font ?? '';
+  const sourceLabel = LANGS.find((l) => l.value === source)?.label ?? source;
   const set = (key: string, text: string) => onChange({ ...value, [lang]: { ...(value[lang] ?? {}), [key]: text } });
-  const filled = (code: 'gu' | 'hi') => fields.filter((f) => value[code]?.[f.key]?.trim()).length;
+  const filled = (code: ContentLang) => fields.filter((f) => value[code]?.[f.key]?.trim()).length;
 
   return (
     <div className="rounded-lg border border-border bg-[#FBF7F1] p-3">
       <div className="mb-1 flex items-center gap-2 text-sm font-semibold">
-        <Languages className="h-4 w-4 text-maroon" /> Gujarati &amp; Hindi (optional)
+        <Languages className="h-4 w-4 text-maroon" /> {others[0].label} &amp; {others[1].label} (optional)
       </div>
-      <p className="mb-3 text-xs text-muted-foreground">Members who use the app in Gujarati or Hindi see this text. Leave it empty to show the English text.</p>
+      <p className="mb-3 text-xs text-muted-foreground">
+        Members who use the app in these languages see this text. Leave a field empty to show the text typed above ({sourceLabel}).
+      </p>
       <div role="tablist" aria-label="Language" className="mb-3 inline-flex rounded-lg border border-input bg-white p-1">
-        {LANGS.map((l) => (
+        {others.map((l) => (
           <button
             key={l.value}
             type="button"
@@ -59,8 +79,8 @@ export function TranslationInputs({ fields, value, onChange }: { fields: CopyFie
   );
 }
 
-/** The copies to send: trimmed, every field present ("" removes a copy on the server) */
-export const cleanCopies = (value: ContentCopies, fields: { key: string }[]): ContentCopies =>
+/** The copies to send, in the two languages other than `source`: trimmed, every field present ("" removes a copy) */
+export const cleanCopies = (value: ContentCopies, fields: { key: string }[], source: ContentLang): ContentCopies =>
   Object.fromEntries(
-    (['gu', 'hi'] as const).map((lang) => [lang, Object.fromEntries(fields.map((f) => [f.key, value[lang]?.[f.key]?.trim() ?? '']))]),
+    otherLanguages(source).map(({ value: lang }) => [lang, Object.fromEntries(fields.map((f) => [f.key, value[lang]?.[f.key]?.trim() ?? '']))]),
   );

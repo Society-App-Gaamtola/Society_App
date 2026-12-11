@@ -67,6 +67,11 @@ const eventStatusFields = (action, publishAt, user_id) => {
         : { status: EVENT_STATUS.POSTED, publish_at: null, posted_at: now, approved_by: user_id, approved_at: now };
 };
 
+// The language an event's / notice's text is typed in: as sent; not sent = English on a new item (older apps),
+// unchanged on an edit
+const sourceLangField = (sourceLang, existingId) =>
+    sourceLang ? { source_lang: sourceLang } : existingId ? {} : { source_lang: constant.DEFAULT_LANGUAGE };
+
 // The event columns from a validated body ("" becomes null)
 const eventFields = (body) => {
     const fields = {};
@@ -100,6 +105,7 @@ const saveEvent = async (request, res, existingId = null) => {
         ...eventFields(body),
         ...eventStatusFields(body.action, body.publish_at, user.id),
         email_members: body.email_members ? 1 : 0, // Publish and Share: emailed when it goes live (notifyNewContent)
+        ...sourceLangField(body.source_lang, existingId),
     };
     // No separate cover: the first image is the poster (home slider, list cards)
     data.poster_url = data.poster_url ?? images[0] ?? null;
@@ -123,7 +129,7 @@ const saveEvent = async (request, res, existingId = null) => {
                 [eventId, images],
             );
         }
-        // The Gujarati / Hindi copies typed with it (content_translations)
+        // The copies in its other two languages typed with it (content_translations)
         await saveTranslations(tx, "event", eventId, body.translations);
         return eventId;
     });
@@ -157,13 +163,13 @@ const saveNoticeRows = (data, recipientIds, existingId, user_id, translations) =
             throw Object.assign(new Error("No valid notice recipients"), { code: "NOTICE_NO_RECIPIENTS" });
         }
     }
-    // The Gujarati / Hindi copies typed with it (content_translations)
+    // The copies in its other two languages typed with it (content_translations)
     await saveTranslations(tx, "notice", id, translations);
     return id;
 });
 
 const saveNotice = async (request, res, existingId = null) => {
-    const { title, body, tag, event_id, audience, recipient_ids, action, publish_at, email_members, translations } = request.body;
+    const { title, body, tag, event_id, audience, recipient_ids, action, publish_at, email_members, source_lang, translations } = request.body;
     // The category must be one of App Settings' notice_tags; none sent = the first one
     const { notice_tags } = await common.getSettings();
     const noticeTag = tag ?? notice_tags[0];
@@ -180,6 +186,7 @@ const saveNotice = async (request, res, existingId = null) => {
         status: publishing ? NOTICE_STATUS.PUBLISHED : NOTICE_STATUS.DRAFT,
         // A future time = scheduled: the notice board shows it from then on
         published_at: publishing ? (publish_at ?? new Date()) : null,
+        ...sourceLangField(source_lang, existingId),
     };
 
     const id = await saveNoticeRows(data, recipient_ids ?? [], existingId, request.loginUser.id, translations);

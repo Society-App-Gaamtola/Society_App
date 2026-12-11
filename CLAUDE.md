@@ -19,10 +19,14 @@ project without scanning every folder. Keep it up to date when you add an API, a
      (and the app's `src/i18n`) and is looked up with `common.translate()` / `t()`. Categories use the key `category_<code>`.
    - **Content typed by people** (event `title` / `description` / `venue_name` / `venue_address`, notice `title` /
      `body`: `constant.TRANSLATABLE`) is stored once in its own table, as typed.
-   - Its Gujarati and Hindi copies go in **`content_translations`** (one row per item × language × field). There is
-     **no automatic translation** (Google Translate was removed on 2026-11-17): the creator types them in the event /
-     notice form (panel and app, "Gujarati & Hindi (optional)", sent as `translations: { gu: {…}, hi: {…} }`, saved by
-     `translator.saveTranslations` in the same transaction), and a language with no row shows the original text.
+   - It is typed in the creator's app language, saved as `events.source_lang` / `notices.source_lang` (en | hi | gu;
+     sent as `source_lang`, left out = `en` on a new item, unchanged on an edit). Its copies in the **other two**
+     languages go in **`content_translations`** (one row per item × language × field). There is **no automatic
+     translation** (Google Translate was removed on 2026-11-17): the creator types them in the event / notice form
+     (app: Gujarati → English & Hindi, Hindi → English & Gujarati, English → Gujarati & Hindi; the panel creates in
+     English, and an edit uses the item's own `source_lang`), sent as `translations: { en: {…}, gu: {…}, hi: {…} }`,
+     saved by `translator.saveTranslations` in the same transaction (a copy in the item's own language is ignored).
+     A language with no row shows the original text. The members' email uses the English copy (`copyColumn`).
    - Never add `title_gu` / `name_hi`-style columns. To translate a new kind of content, add it to `TRANSLATABLE` and use
      `translatedColumns()` / `translationJoin()` in its list query.
    - One exception: the society's Gujarati name is the setting `society_name_gu` (App Settings → General). There is one
@@ -303,13 +307,17 @@ Media/photo fields go through `common.mediaUrl()` (a Cloudinary link stays as it
 - **Transactions**: `await db.transaction(async (tx) => { await tx.query(...); await query.insertQuery(t, row, "", tx); })`.
   Every `query.*` helper takes `tx` as its last argument; throwing inside rolls everything back (see `saveNoticeRows`).
 - **Content translations** (`config/translator.js`, table `content_translations`):
-  - **No outside service:** nothing translates automatically. The creator types the Gujarati / Hindi copies; they are
-    stored with `saveTranslations(tx, "event" | "notice", id, translations)` (a filled field is upserted, "" deletes it,
-    `translations` left out = unchanged, for older apps). `source_hash` is not used any more (NULL).
+  - **No outside service:** nothing translates automatically. The creator types the copies in the two languages other
+    than the item's `source_lang` (2026-12-11); they are stored with `saveTranslations(tx, "event" | "notice", id,
+    translations)` (a filled field is upserted, "" deletes it, the source language's row is removed, `translations` left
+    out = unchanged, for older apps). Fields: `constant.TRANSLATABLE` (event: title, description, venue_name,
+    venue_address, organizer_name; notice: title, body). The list search also matches the copies. `source_hash` is not
+    used any more (NULL).
   - **Reading:** the list queries use `translatedColumns()` + `translationJoin()` to return the user's language
     (falling back to the original).
   - **Executive views** (`executiveView`, the owner's own detail) get the original, so they edit and save the original,
-    plus `translations` (`translationsColumn()`: every stored copy as `{ gu: {…}, hi: {…} }`) for the edit forms.
+    plus `source_lang` and `translations` (`translationsColumn()`: every stored copy as `{ en: {…}, hi: {…} }`) for
+    the edit forms.
     Exception (screens that only show the item): `GET /user/events/:id` gives the owner / Super Admin the text in their
     language (`listEvents({ translated: true })`), and `GET /user/notices/:id?translated=true` (the app's Notice Details)
     does the same for notices. Without `translated` the notice detail stays original (Post Notice's edit loads it).
@@ -803,7 +811,8 @@ Notice flow:
     (`email_members`); the primary button then reads Post & Share / Publish & Share.
 - **Sharing**: events and notices go to WhatsApp with the venue and a Google Maps link (`services/share.ts`, `wa.me`):
   the event's own pin or map link, else the society's `map_link` + `address` (App Settings → General → Society Map
-  Link), else a Maps search for the venue. The event's location is set when it is created: in the app (Create Event →
+  Link), else a Maps search for the venue. Event Details' "Open in Google Maps" (`googleMapsUrl` in `EventMapCard`)
+  follows the same order (a venue search like "Ahmedabad, <society address>" opens the wrong place). The event's location is set when it is created: in the app (Create Event →
   Venue Address, "Location on Map" link, "Use my current location" pin via `expo-location`) or in the panel (Location:
   a Google Maps link, or "lat, long" coordinates that become the pin; a full Google Maps link with coordinates in it
   (`@lat,long`, `!3d…!4d…`, `?q=lat,long`) is kept and also sets the pin, `linkCoords` in `EventsNotices.tsx`; a short

@@ -37,7 +37,7 @@ import {
   type NoticeQuery,
 } from '@/services/adminEvents';
 import { uploadEventImage } from '@/services/cloudinary';
-import type { BackendEvent, BackendNotice, ContentCopies, EventStatusCode, NoticeStatusCode, NoticeTag } from '@/types';
+import type { BackendEvent, BackendNotice, ContentCopies, ContentLang, EventStatusCode, NoticeStatusCode, NoticeTag } from '@/types';
 
 type Kind = 'events' | 'notices';
 const EVENT_STATUSES = Object.entries(EVENT_STATUS_LABEL).map(([value, label]) => ({ value, label }));
@@ -119,12 +119,13 @@ const shareEvent = (e: BackendEvent, society: ShareSociety) => openWhatsApp(even
 const shareNotice = (n: BackendNotice, society: ShareSociety) =>
   openWhatsApp(noticeShareText({ title: n.title, date: formatDate(n.published_at ?? n.created_at), body: n.body }, society));
 
-/** The Gujarati / Hindi copies typed with an event / notice (backend constant.TRANSLATABLE) */
+/** The copies typed with an event / notice in its other two languages (backend constant.TRANSLATABLE) */
 const EVENT_COPY_FIELDS: CopyField[] = [
   { key: 'title', label: 'Title', maxLength: 256 },
   { key: 'description', label: 'Description', multiline: true, maxLength: 5000 },
   { key: 'venue_name', label: 'Venue', maxLength: 256 },
   { key: 'venue_address', label: 'Venue Address', maxLength: 512 },
+  { key: 'organizer_name', label: 'Organizer', maxLength: 128 },
 ];
 const NOTICE_COPY_FIELDS: CopyField[] = [
   { key: 'title', label: 'Title', maxLength: 256 },
@@ -177,6 +178,7 @@ const emptyEvent = (categoryId: string): EventDraft => ({
   map_link: '',
   latitude: null,
   longitude: null,
+  source_lang: 'en', // the panel is in English; an edit keeps the event's own language
   translations: {},
   action: 'draft',
   publish_at: '',
@@ -199,6 +201,7 @@ const eventToDraft = (e: BackendEvent): EventDraft => ({
   map_link: e.map_link ?? '',
   latitude: e.latitude,
   longitude: e.longitude,
+  source_lang: e.source_lang ?? 'en',
   translations: e.translations ?? {},
   // Keep it live / scheduled when it already is; otherwise saving keeps it a draft
   action: e.status === 'posted' ? 'post' : e.status === 'scheduled' ? 'schedule' : 'draft',
@@ -246,7 +249,7 @@ function EventForm({ open, onOpenChange, event }: { open: boolean; onOpenChange:
       map_link: draft.map_link.trim(),
       latitude: draft.latitude,
       longitude: draft.longitude,
-      translations: cleanCopies(draft.translations, EVENT_COPY_FIELDS),
+      translations: cleanCopies(draft.translations, EVENT_COPY_FIELDS, draft.source_lang),
       ...(draft.action === 'schedule' ? { publish_at: new Date(draft.publish_at).toISOString() } : { publish_at: undefined }),
       email_members: draft.action !== 'draft' && draft.email_members,
     };
@@ -339,7 +342,7 @@ function EventForm({ open, onOpenChange, event }: { open: boolean; onOpenChange:
       <Field label="Poster">
         <FileUpload value={draft.poster_url} onChange={(url) => set('poster_url', url)} accept="image/*" maxMb={10} label="Upload poster" upload={uploadEventImage} />
       </Field>
-      <TranslationInputs fields={EVENT_COPY_FIELDS} value={draft.translations} onChange={(v) => set('translations', v)} />
+      <TranslationInputs source={draft.source_lang} fields={EVENT_COPY_FIELDS} value={draft.translations} onChange={(v) => set('translations', v)} />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="When">
           <NativeSelect value={draft.action} onChange={(e) => set('action', e.target.value as EventDraft['action'])}>
@@ -541,8 +544,9 @@ function EventsTable({ onCreate }: { onCreate: boolean }) {
 
 // ---------- Notice form (POST / PUT /user/notices) ----------
 
-type NoticeDraft = NoticeBody & { translations: ContentCopies };
-const emptyNotice: NoticeDraft = { title: '', body: '', tag: 'general', action: 'draft', email_members: false, translations: {} };
+type NoticeDraft = NoticeBody & { source_lang: ContentLang; translations: ContentCopies };
+// The panel is in English; an edit keeps the notice's own language
+const emptyNotice: NoticeDraft = { title: '', body: '', tag: 'general', action: 'draft', email_members: false, source_lang: 'en', translations: {} };
 
 function NoticeForm({ open, onOpenChange, notice }: { open: boolean; onOpenChange: (open: boolean) => void; notice?: BackendNotice }) {
   const save = useSaveNotice();
@@ -562,6 +566,7 @@ function NoticeForm({ open, onOpenChange, notice }: { open: boolean; onOpenChang
             action: notice.status === 'published' ? 'publish' : 'draft',
             email_members: notice.email_members === 1,
             event_id: notice.event_id, // an edit keeps the event it is about
+            source_lang: notice.source_lang ?? 'en',
             translations: notice.translations ?? {},
           }
         : { ...emptyNotice, tag: tags.some((t) => t.value === 'general') ? 'general' : (tags[0]?.value ?? 'general') },
@@ -583,7 +588,7 @@ function NoticeForm({ open, onOpenChange, notice }: { open: boolean; onOpenChang
       title: draft.title.trim(),
       body: draft.body.trim(),
       email_members: draft.action === 'publish' && draft.email_members,
-      translations: cleanCopies(draft.translations, NOTICE_COPY_FIELDS),
+      translations: cleanCopies(draft.translations, NOTICE_COPY_FIELDS, draft.source_lang),
     };
     save.mutate({ notice, body }, { onSuccess: () => onOpenChange(false) });
   };
@@ -621,7 +626,7 @@ function NoticeForm({ open, onOpenChange, notice }: { open: boolean; onOpenChang
       <Field label="Notice" error={errors.body}>
         <Textarea value={draft.body} onChange={(e) => set('body', e.target.value)} rows={5} />
       </Field>
-      <TranslationInputs fields={NOTICE_COPY_FIELDS} value={draft.translations} onChange={(v) => set('translations', v)} />
+      <TranslationInputs source={draft.source_lang} fields={NOTICE_COPY_FIELDS} value={draft.translations} onChange={(v) => set('translations', v)} />
       {/* Only before it is first published: a published notice was already announced */}
       {draft.action === 'publish' && notice?.status !== 'published' ? (
         <EmailShareSwitch checked={!!draft.email_members} onChange={(v) => set('email_members', v)} what="notice" />

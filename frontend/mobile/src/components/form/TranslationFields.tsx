@@ -3,47 +3,61 @@ import { Text, View } from 'react-native';
 import { colors, fonts, themedStyles } from '../../theme';
 import { Ionicons } from '../../icons';
 import type { ContentCopies } from '../../types';
+import type { Language } from '../../theme';
 import { useT } from '../../i18n';
 import FormField from './FormField';
 import InputField from './InputField';
 import SegmentedTabs from './SegmentedTabs';
 import TextAreaField from './TextAreaField';
 
-type Lang = 'gu' | 'hi';
-const LANGS = [
+/** Each language in its own script (the same in every app language) */
+const LANGS: [Language, string][] = [
+  ['en', 'English'],
   ['gu', 'ગુજરાતી'],
   ['hi', 'हिन्दी'],
-] as const;
+];
+const languageName = (lang: Language) => LANGS.find(([code]) => code === lang)?.[1] ?? lang;
+/** The languages an item's copies are typed in: every app language except the one its own text is in */
+const otherLanguages = (source: Language) => LANGS.filter(([code]) => code !== source);
 
 export type CopyField = { key: string; label: string; placeholder?: string; multiline?: boolean; maxLength: number };
 
 type Props = {
+  /** The language the form's own fields are typed in (the creator's app language, or the saved item's) */
+  source: Language;
   fields: CopyField[];
   value: ContentCopies;
   onChange: (next: ContentCopies) => void;
 };
 
 /** How many of the fields are filled in one language ("2 / 3") */
-const filledCount = (value: ContentCopies, lang: Lang, fields: CopyField[]) => fields.filter((f) => value[lang]?.[f.key]?.trim()).length;
+const filledCount = (value: ContentCopies, lang: Language, fields: CopyField[]) => fields.filter((f) => value[lang]?.[f.key]?.trim()).length;
 
 /**
- * The Gujarati and Hindi copies of an event's / notice's text, typed by its creator (optional). They are saved in
- * the database with it, and members who use the app in that language see them; an empty field shows the English text
+ * The copies of an event's / notice's text in the other two app languages (Gujarati → English and Hindi, Hindi →
+ * English and Gujarati, English → Gujarati and Hindi), typed by its creator (optional). They are saved in the database
+ * with it, and members who use the app in that language see them; an empty field shows the text as typed above
  */
-export default function TranslationFields({ fields, value, onChange }: Props) {
+export default function TranslationFields({ source, fields, value, onChange }: Props) {
   const t = useT();
-  const [lang, setLang] = useState<Lang>('gu');
+  const others = otherLanguages(source);
+  const [picked, setLang] = useState<Language>(others[0][0]);
+  const lang = others.some(([code]) => code === picked) ? picked : others[0][0];
   const set = (key: string, text: string) => onChange({ ...value, [lang]: { ...(value[lang] ?? {}), [key]: text } });
 
   return (
     <View style={styles.box}>
       <View style={styles.head}>
         <Ionicons name="language-outline" size={18} color={colors.primary} />
-        <Text style={styles.title}>{t('Gujarati & Hindi (optional)')}</Text>
+        <Text style={styles.title}>{t('{first} & {second} (optional)', { first: others[0][1], second: others[1][1] })}</Text>
       </View>
-      <Text style={styles.hint}>{t('Members who use the app in Gujarati or Hindi see this text. Leave it empty to show the English text.')}</Text>
+      <Text style={styles.hint}>
+        {t('Members who use the app in these languages see this text. Leave a field empty to show the text typed above ({language}).', {
+          language: languageName(source),
+        })}
+      </Text>
       <SegmentedTabs
-        tabs={LANGS.map(([code, label]) => [code, `${label} (${filledCount(value, code, fields)}/${fields.length})`] as const)}
+        tabs={others.map(([code, label]) => [code, `${label} (${filledCount(value, code, fields)}/${fields.length})`] as const)}
         selected={lang}
         onSelect={setLang}
         style={styles.tabs}
@@ -67,10 +81,11 @@ export default function TranslationFields({ fields, value, onChange }: Props) {
   );
 }
 
-/** The copies to send: trimmed, empty ones as "" (so a cleared field is removed on the server) */
-export const cleanCopies = (value: ContentCopies, fields: { key: string }[]): ContentCopies =>
+/** The copies to send, in the two languages other than `source`: trimmed, empty ones as "" (so a cleared field is
+ *  removed on the server) */
+export const cleanCopies = (value: ContentCopies, fields: { key: string }[], source: Language): ContentCopies =>
   Object.fromEntries(
-    (['gu', 'hi'] as const).map((lang) => [lang, Object.fromEntries(fields.map((f) => [f.key, value[lang]?.[f.key]?.trim() ?? '']))]),
+    otherLanguages(source).map(([lang]) => [lang, Object.fromEntries(fields.map((f) => [f.key, value[lang]?.[f.key]?.trim() ?? '']))]),
   );
 
 const styles = themedStyles(() => ({

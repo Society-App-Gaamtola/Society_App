@@ -10,8 +10,13 @@ import en from "../languages/en.js";
 import hi from "../languages/hn.js";
 import gu from "../languages/guj.js";
 import { createContentMailTemplate } from "./mail.js";
+import { copyColumn } from "./translator.js";
 
 const LANGUAGE_FILES = { en, hi, gu };
+// The members' email of a new event / notice is in English: its English copy of each field (mail_<field>), else the
+// text as typed. For UPDATE … RETURNING (notifyNewContent)
+const MAIL_COPY = (entityType, table, fields) =>
+    fields.map((f) => copyColumn(entityType, table, constant.DEFAULT_LANGUAGE, f, `mail_${f}`)).join(", ");
 
 // Role code comes from roles, address and photo from user_profiles
 const USER_SELECT = `SELECT u.*, r.code AS role, p.address_line1 AS address, p.photo_url AS profile_image
@@ -510,8 +515,8 @@ const common = {
             const [events] = await db.query(
                 `UPDATE events SET notified_at = NOW()
                  WHERE status = 'posted' AND notified_at IS NULL AND is_deleted = 0 AND is_active = 1
-                 RETURNING id, title, description, TO_CHAR(event_date, 'DD Mon YYYY') AS day, TO_CHAR(event_date + start_time, 'HH12:MI AM') AS time,
-                    venue_name, venue_address, created_by, email_members`,
+                 RETURNING id, title, TO_CHAR(event_date, 'DD Mon YYYY') AS day, TO_CHAR(event_date + start_time, 'HH12:MI AM') AS time,
+                    venue_name, created_by, email_members, ${MAIL_COPY("event", "events", ["title", "description", "venue_name", "venue_address"])}`,
             );
             for (const e of events.rows) {
                 if (event_notifications) {
@@ -529,10 +534,10 @@ const common = {
                 if (e.email_members) {
                     await common.emailMembers(constant.NOTIFY_EVERYONE, {
                         heading: "New Event",
-                        title: e.title,
+                        title: e.mail_title,
                         // An event without its own address is at the society's (App Settings → Address)
-                        details: [["Date", e.day], ["Time", e.time], ["Venue", [e.venue_name, e.venue_address || societyAddress].filter(Boolean).join(", ")]],
-                        body: e.description,
+                        details: [["Date", e.day], ["Time", e.time], ["Venue", [e.mail_venue_name, e.mail_venue_address || societyAddress].filter(Boolean).join(", ")]],
+                        body: e.mail_description,
                     });
                 }
             }
@@ -541,7 +546,7 @@ const common = {
                 `UPDATE notices SET notified_at = NOW()
                  WHERE status = 'published' AND (published_at IS NULL OR published_at <= NOW())
                    AND notified_at IS NULL AND is_deleted = 0 AND is_active = 1
-                 RETURNING id, title, body, audience, created_by, email_members`,
+                 RETURNING id, title, body, audience, created_by, email_members, ${MAIL_COPY("notice", "notices", ["title", "body"])}`,
             );
             for (const n of notices.rows) {
                 const [recipients] = n.audience === "all"
@@ -558,7 +563,7 @@ const common = {
                     ref_id: n.id,
                 });
                 if (n.email_members) {
-                    await common.emailMembers(receiver_ids, { heading: "Notice", title: n.title, body: n.body });
+                    await common.emailMembers(receiver_ids, { heading: "Notice", title: n.mail_title, body: n.mail_body });
                 }
             }
             return events.rows.length + notices.rows.length;

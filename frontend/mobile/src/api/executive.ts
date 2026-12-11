@@ -4,6 +4,7 @@
 import { request } from './client';
 import type { ApiEvent, Pagination } from './user';
 import type { ContentCopies, Donation, DonationStatus, PaymentMode } from '../types';
+import type { Language } from '../theme';
 
 /** "?page=2&search=x", leaving out empty values. */
 const toQuery = (params: Record<string, string | number | boolean | undefined | null>) =>
@@ -19,7 +20,8 @@ export type ApiEventStatus = 'draft' | 'scheduled' | 'posted' | 'cancelled';
 
 /** An event in the creator's view: the public fields plus its workflow status */
 export type ApiExecEvent = ApiEvent & {
-  /** The Gujarati / Hindi copies stored with it (for the edit form) */
+  /** The language its own text is typed in, and the copies in the other two (for the edit form) */
+  source_lang?: Language;
   translations?: ContentCopies;
   status: ApiEventStatus;
   publish_at: string | null;
@@ -52,7 +54,9 @@ export type EventBody = {
   map_link?: string | null;
   latitude?: number | null;
   longitude?: number | null;
-  /** The title / description / venue in Gujarati and Hindi ("" removes a copy) */
+  /** The language the text above is typed in */
+  source_lang?: Language;
+  /** The title / description / venue / organizer in the other two languages ("" removes a copy) */
   translations?: ContentCopies;
 };
 
@@ -74,7 +78,9 @@ export type NoticeBody = {
   action: 'draft' | 'publish';
   /** Publish and Share: also email the notice to the members when it goes live */
   email_members?: boolean;
-  /** The title / text in Gujarati and Hindi ("" removes a copy) */
+  /** The language the title / text are typed in */
+  source_lang?: Language;
+  /** The title / text in the other two languages ("" removes a copy) */
   translations?: ContentCopies;
 };
 export type ApiNoticeStatus = 'draft' | 'published';
@@ -88,7 +94,8 @@ export type ApiExecNotice = {
   status: ApiNoticeStatus;
   published_at: string | null;
   email_members?: 0 | 1;
-  /** The Gujarati / Hindi copies stored with it (for the edit form) */
+  /** The language its own text is typed in, and the copies in the other two (for the edit form) */
+  source_lang?: Language;
   translations?: ContentCopies;
   created_at: string;
   updated_at: string;

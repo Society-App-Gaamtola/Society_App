@@ -1,5 +1,5 @@
 import { fromUtc } from '@/lib/utils';
-import type { BackendEvent, BackendNotice, ContentCopies, EventCategory, EventStatusCode, NoticeStatusCode, NoticeTag } from '@/types';
+import type { BackendEvent, BackendNotice, ContentCopies, ContentLang, EventCategory, EventStatusCode, NoticeStatusCode, NoticeTag } from '@/types';
 import { api, type Pagination } from './core/backend';
 
 /**
@@ -71,7 +71,8 @@ export type EventBody = {
   longitude: number | null;
   /** The event's own location (shared with it): a Google Maps link */
   map_link: string;
-  /** The title / description / venue in Gujarati and Hindi */
+  /** The language the text is typed in, and the title / description / venue / organizer in the other two */
+  source_lang: ContentLang;
   translations?: ContentCopies;
   action: 'draft' | 'post' | 'schedule';
   publish_at?: string;
@@ -115,7 +116,8 @@ export type NoticeBody = {
   email_members?: boolean;
   /** The event it is about (kept on an edit) */
   event_id?: number | null;
-  /** The title / text in Gujarati and Hindi */
+  /** The language the title / text are typed in, and the copies in the other two */
+  source_lang?: ContentLang;
   translations?: ContentCopies;
 };
 

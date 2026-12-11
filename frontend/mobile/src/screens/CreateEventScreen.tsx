@@ -16,7 +16,7 @@ import { Ionicons } from '../icons';
 import type { EventDraft } from '../types';
 import { formatDate, formatTime, fromIsoDay, startOfDay, toIsoDay } from '../utils/date';
 import { showToast } from '../utils/toast';
-import { useLanguage, useT } from '../i18n';
+import { getAppLanguage, useLanguage, useT } from '../i18n';
 import { digitsOnly } from '../utils/validation';
 import {
   AppHeader,
@@ -39,12 +39,13 @@ type Field = 'title' | 'category' | 'date' | 'endDate' | 'time' | 'venue' | 'map
 
 const MAX_DESCRIPTION = 500;
 
-/** The Gujarati / Hindi copies typed with the event */
+/** The copies typed with the event in the other two languages (backend constant.TRANSLATABLE.event) */
 const COPY_FIELDS: CopyField[] = [
   { key: 'title', label: 'Event Title', maxLength: 256 },
   { key: 'description', label: 'Event Description', multiline: true, maxLength: MAX_DESCRIPTION },
   { key: 'venue_name', label: 'Venue', maxLength: 256 },
   { key: 'venue_address', label: 'Venue Address', maxLength: 512 },
+  { key: 'organizer_name', label: 'Organizer', maxLength: 128 },
 ];
 const isLink = (text: string) => /^https?:\/\/\S+\.\S+/.test(text);
 /** "22.30734, 73.18121" (the pin, as shown under the button) */
@@ -95,6 +96,8 @@ function CreateEventForm() {
     start?.latitude != null && start?.longitude != null ? { latitude: start.latitude, longitude: start.longitude } : null,
   );
   const [locating, setLocating] = useState(false);
+  // The form is typed in the app language (an edit / duplicate: the event's own); the other two are its copies
+  const [sourceLang] = useState(() => start?.sourceLang ?? getAppLanguage());
   const [copies, setCopies] = useState(start?.translations ?? {});
   const [saving, setSaving] = useState(false);
 
@@ -178,6 +181,7 @@ function CreateEventForm() {
     mapLink: mapLink.trim(),
     latitude: pin?.latitude ?? null,
     longitude: pin?.longitude ?? null,
+    sourceLang,
     translations: copies,
   });
 
@@ -418,7 +422,7 @@ function CreateEventForm() {
             )}
           </FormField>
 
-          <TranslationFields fields={COPY_FIELDS} value={copies} onChange={setCopies} />
+          <TranslationFields source={sourceLang} fields={COPY_FIELDS} value={copies} onChange={setCopies} />
         </ScrollView>
 
         <FormActionBar onSaveDraft={onSaveDraft} primaryTitle="Next →" onPrimary={onNext} busy={saving} />

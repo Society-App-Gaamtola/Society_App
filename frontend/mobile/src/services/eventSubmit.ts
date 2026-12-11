@@ -20,11 +20,12 @@ export const toEventDraft = (e: ApiExecEvent): EventDraft => ({
   mapLink: e.map_link ?? '',
   latitude: e.latitude,
   longitude: e.longitude,
+  sourceLang: e.source_lang ?? 'en',
   translations: e.translations ?? {},
 });
 
-/** The event's text fields that have Gujarati / Hindi copies (backend constant.TRANSLATABLE.event) */
-export const EVENT_COPY_FIELDS = ['title', 'description', 'venue_name', 'venue_address'].map((key) => ({ key }));
+/** The event's text fields that have copies in the other languages (backend constant.TRANSLATABLE.event) */
+export const EVENT_COPY_FIELDS = ['title', 'description', 'venue_name', 'venue_address', 'organizer_name'].map((key) => ({ key }));
 
 /**
  * Saves the event: a photo picked on the phone is uploaded to Cloudinary first (events/<yyyy>/<mm>), then the event
@@ -54,7 +55,9 @@ export async function submitEvent(
     map_link: draft.mapLink || null,
     latitude: draft.latitude ?? null,
     longitude: draft.longitude ?? null,
-    translations: draft.translations ? cleanCopies(draft.translations, EVENT_COPY_FIELDS) : undefined,
+    // The language the fields are typed in, and the copies in the other two
+    source_lang: draft.sourceLang,
+    translations: draft.translations && draft.sourceLang ? cleanCopies(draft.translations, EVENT_COPY_FIELDS, draft.sourceLang) : undefined,
     organizer_name: draft.organizer,
     contact_number: draft.contact,
     poster_url: poster,

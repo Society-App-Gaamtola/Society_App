@@ -31,13 +31,14 @@ export default {
     DEFAULT_LANGUAGE: "en",
 
     // ---------- Content translations (config/translator.js, table content_translations) ----------
-    // Text typed by people stays in its own table. Its Gujarati / Hindi copies, when stored in content_translations,
-    // are returned to users of that language; otherwise the original is shown. No outside translation service
+    // Text typed by people stays in its own table, in the language it was typed in (source_lang: the creator's app
+    // language). Its copies in the other two languages, when stored in content_translations, are returned to users of
+    // that language; otherwise the original is shown. No outside translation service
     TRANSLATABLE: {
-        event: { table: "events", fields: ["title", "description", "venue_name", "venue_address"] },
+        event: { table: "events", fields: ["title", "description", "venue_name", "venue_address", "organizer_name"] },
         notice: { table: "notices", fields: ["title", "body"] },
     },
-    TRANSLATION_LANGUAGES: ["gu", "hi"], // every app language except the stored one (DEFAULT_LANGUAGE)
+    TRANSLATION_LANGUAGES: ["en", "gu", "hi"], // every app language can be a copy (all but the item's source_lang)
     // The kinds of category whose names can be typed in Gujarati / Hindi (DEFAULT_SETTINGS.category_translations)
     CATEGORY_KINDS: ["event", "notice", "donation", "expense"],
 

@@ -28,7 +28,8 @@ import {
 } from '../components';
 import type { ContentCopies } from '../types';
 import { noticeTagLabel, refreshAppInfo, useAppInfo } from '../services/appInfo';
-import { useT } from '../i18n';
+import { getAppLanguage, useT } from '../i18n';
+import type { Language } from '../theme';
 
 type Nav = NativeStackNavigationProp<HomeStackParamList, 'PostNotice'>;
 type Field = 'title' | 'body';
@@ -36,7 +37,7 @@ type Field = 'title' | 'body';
 const NO_EVENT = 'No event';
 const MAX_TITLE = 256;
 const MAX_BODY = 2000;
-/** The Gujarati / Hindi copies typed with the notice */
+/** The copies typed with the notice in the other two languages */
 const COPY_FIELDS: CopyField[] = [
   { key: 'title', label: 'Notice Title', maxLength: MAX_TITLE },
   { key: 'body', label: 'Notice', multiline: true, maxLength: MAX_BODY },
@@ -59,7 +60,8 @@ function PostNoticeForm() {
   const [loadingNotice, setLoadingNotice] = useState(!!editId);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
-  // The title / text in Gujarati and Hindi (saved with the notice)
+  // The form is typed in the app language (an edit: the notice's own); the title / text in the other two are its copies
+  const [sourceLang, setSourceLang] = useState<Language>(getAppLanguage);
   const [copies, setCopies] = useState<ContentCopies>({});
   // The categories come from App Settings (Important / General / Event are translated, the society's own show as typed)
   const tags = useAppInfo().notice_tags;
@@ -94,6 +96,7 @@ function PostNoticeForm() {
       .then(({ data }) => {
         setTitle(data.notice.title);
         setBody(data.notice.body);
+        setSourceLang(data.notice.source_lang ?? 'en');
         setCopies(data.notice.translations ?? {});
         setTag(data.notice.tag);
         setEventId(data.notice.event_id);
@@ -122,7 +125,8 @@ function PostNoticeForm() {
         event_id: eventId,
         action,
         email_members: action === 'publish' && emailMembers,
-        translations: cleanCopies(copies, COPY_FIELDS),
+        source_lang: sourceLang,
+        translations: cleanCopies(copies, COPY_FIELDS, sourceLang),
       };
       const { message } = editId ? await updateNotice(editId, notice) : await createNotice(notice);
       showToast(message);
@@ -179,7 +183,7 @@ function PostNoticeForm() {
             <TextAreaField placeholder="Write the notice for members..." maxLength={MAX_BODY} minHeight={140} value={body} {...fieldProps('body', setBody)} />
           </FormField>
 
-          <TranslationFields fields={COPY_FIELDS} value={copies} onChange={setCopies} />
+          <TranslationFields source={sourceLang} fields={COPY_FIELDS} value={copies} onChange={setCopies} />
 
           <FormField label="About an event (optional)" required={false}>
             <PickerField

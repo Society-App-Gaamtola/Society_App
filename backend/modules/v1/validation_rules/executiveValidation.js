@@ -16,8 +16,9 @@ const futureTime = Joi.date().iso().greater("now").messages({ "date.greater": "{
 // Create and edit send the whole event (edit replaces every field), plus what to do with it:
 //   draft → saved for later; post → live now; schedule → live at publish_at.
 // There is no approval step: post / schedule go live for every creator
-// The Gujarati / Hindi copies typed with an event / notice: { gu: { title, … }, hi: { … } }. Every field optional;
-// "" removes that copy (the language then shows the original). Left out = the stored copies stay as they are
+// The copies typed with an event / notice in its other two languages: { en: { title, … }, gu: { … }, hi: { … } }.
+// Every field optional; "" removes that copy (the language then shows the original). A copy in the item's own language
+// (source_lang) is ignored. Left out = the stored copies stay as they are
 const copyText = (max) => Joi.string().trim().max(max).allow("", null);
 const translationsOf = (fields) => Joi.object(Object.fromEntries(
     constant.TRANSLATION_LANGUAGES.map((lang) => [lang, Joi.object(fields)]),
@@ -27,7 +28,11 @@ const eventTranslations = translationsOf({
   description: copyText(constant.DESCRIPTION_MAX_LENGTH),
   venue_name: copyText(constant.VENUE_MAX_LENGTH),
   venue_address: copyText(constant.ADDRESS_LINE_MAX_LENGTH),
+  organizer_name: copyText(constant.ORGANIZER_MAX_LENGTH),
 });
+// The language the event's / notice's own text is typed in (the creator's app language). Left out: English on a new
+// item (older apps and the panel), unchanged on an edit
+const sourceLang = Joi.string().valid(...constant.LANGUAGES);
 const noticeTranslations = translationsOf({
   title: copyText(constant.TITLE_MAX_LENGTH),
   body: copyText(constant.DESCRIPTION_MAX_LENGTH),
@@ -60,6 +65,7 @@ const eventSchema = Joi.object({
   plan_id: id.allow(null),
   // Publish and Share: also email the event to every member when it goes live (post now, or when scheduled)
   email_members: Joi.boolean().default(false),
+  source_lang: sourceLang,
   translations: eventTranslations,
 }).and("latitude", "longitude").messages({ "object.and": "latitude and longitude must be sent together" });
 
@@ -78,6 +84,7 @@ const noticeSchema = Joi.object({
   publish_at: futureTime,
   // Publish and Share: also email the notice to its members when it goes live
   email_members: Joi.boolean().default(false),
+  source_lang: sourceLang,
   translations: noticeTranslations,
 });
 

@@ -1017,8 +1017,11 @@ export const translations: Record<string, Entry> = {
     hi: 'कार्यक्रम, सूचना और दान की जानकारी पाने के लिए {society} के ऐप से जुड़ें। यहाँ से डाउनलोड करें: {link}',
   },
   // ---------- Event / notice translations and location (2026-11-30) ----------
-  'Gujarati & Hindi (optional)': { gu: 'ગુજરાતી અને હિન્દી (વૈકલ્પિક)', hi: 'गुजराती और हिन्दी (वैकल्पिक)' },
-  'Members who use the app in Gujarati or Hindi see this text. Leave it empty to show the English text.': { gu: 'ગુજરાતી કે હિન્દીમાં એપ વાપરતા સભ્યોને આ લખાણ દેખાશે. ખાલી રાખો તો અંગ્રેજી લખાણ દેખાશે.', hi: 'गुजराती या हिन्दी में ऐप इस्तेमाल करने वाले सदस्यों को यह लिखावट दिखेगी। खाली छोड़ें तो अंग्रेज़ी लिखावट दिखेगी।' },
+  '{first} & {second} (optional)': { gu: '{first} અને {second} (વૈકલ્પિક)', hi: '{first} और {second} (वैकल्पिक)' },
+  'Members who use the app in these languages see this text. Leave a field empty to show the text typed above ({language}).': {
+    gu: 'આ ભાષાઓમાં એપ વાપરતા સભ્યોને આ લખાણ દેખાશે. ખાનું ખાલી રાખો તો ઉપર લખેલું લખાણ ({language}) દેખાશે.',
+    hi: 'इन भाषाओं में ऐप इस्तेमाल करने वाले सदस्यों को यह लिखावट दिखेगी। खाना खाली छोड़ें तो ऊपर लिखी लिखावट ({language}) दिखेगी।',
+  },
   'Venue Address': { gu: 'સ્થળનું સરનામું', hi: 'स्थल का पता' },
   'Location on Map': { gu: 'નકશા પર સ્થાન', hi: 'नक्शे पर स्थान' },
   'Paste a Google Maps link (optional)': { gu: 'Google Maps લિંક પેસ્ટ કરો (વૈકલ્પિક)', hi: 'Google Maps लिंक पेस्ट करें (वैकल्पिक)' },

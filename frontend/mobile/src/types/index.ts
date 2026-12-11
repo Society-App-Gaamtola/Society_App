@@ -1,5 +1,6 @@
 import type { ImageSourcePropType } from 'react-native';
 import type { IoniconName, McIconName } from '../icons';
+import type { Language } from '../theme';
 
 // --- Auth
 
@@ -153,11 +154,11 @@ export type DirectoryMember = {
 // --- Executive events
 
 /**
- * The Gujarati / Hindi copies of an event's or notice's text, typed by its creator and stored in the database
- * (content_translations): { gu: { title: '…', description: '…' }, hi: { … } }. A language without a copy shows the
- * original (English) text
+ * The copies of an event's or notice's text in its other two languages, typed by its creator and stored in the
+ * database (content_translations): { en: { title: '…', description: '…' }, hi: { … } }. A language without a copy
+ * shows the original text (typed in the item's source_lang)
  */
-export type ContentCopies = Partial<Record<'gu' | 'hi', Record<string, string>>>;
+export type ContentCopies = Partial<Record<Language, Record<string, string>>>;
 
 /** The Create Event form, carried to the preview and saved through POST / PUT /user/events */
 export type EventDraft = {
@@ -185,7 +186,9 @@ export type EventDraft = {
   mapLink?: string;
   latitude?: number | null;
   longitude?: number | null;
-  /** The title / description / venue in Gujarati and Hindi */
+  /** The language the fields above are typed in (an edit keeps the event's; a new event: the app language) */
+  sourceLang?: Language;
+  /** The title / description / venue / organizer in the other two languages */
   translations?: ContentCopies;
 };
 

@@ -13,6 +13,9 @@ const {
 // Last day of the event (one-day events have no end_date)
 const EVENT_LAST_DAY = "COALESCE(e.end_date, e.event_date)";
 const NOTICE_DATE = "COALESCE(n.published_at, n.created_at)";
+// Search: one of the item's typed copies (other languages) of `fields` matches the next ILIKE parameter
+const COPY_MATCH = (entityType, alias, fields) => `EXISTS (SELECT 1 FROM content_translations c
+    WHERE c.entity_type = '${entityType}' AND c.entity_id = ${alias}.id AND c.field IN (${fields}) AND c.value ILIKE ?)`;
 
 // An event category's name in the user's language: the copy typed in App Settings (category_translations.event,
 // by code), else the language files (category_<code>, the built-in ones), else the name as stored (English)
@@ -131,9 +134,10 @@ const userModule = {
             where.push("e.id = ?");
             params.push(filters.id);
         }
+        // The title in any of its languages (the original or a typed copy)
         if (filters.search) {
-            where.push("e.title ILIKE ?");
-            params.push(common.likeText(filters.search));
+            where.push(`(e.title ILIKE ? OR ${COPY_MATCH("event", "e", "'title'")})`);
+            params.push(common.likeText(filters.search), common.likeText(filters.search));
         }
         if (filters.category_id) {
             where.push("e.category_id = ?");
@@ -163,14 +167,14 @@ const userModule = {
                 TO_CHAR(e.event_date, 'YYYY-MM-DD') AS event_date,
                 TO_CHAR(e.end_date, 'YYYY-MM-DD') AS end_date,
                 e.start_time, e.end_time, e.map_link, e.poster_url,
-                e.organizer_name, e.contact_number, e.latitude, e.longitude, e.is_featured,
+                e.contact_number, e.latitude, e.longitude, e.is_featured,
                 COALESCE((SELECT json_agg(i.image_url ORDER BY i.sort_order, i.id) FROM event_images i
                           WHERE i.event_id = e.id), '[]'::json) AS images,
                 c.id AS category_id, c.code AS category_code, c.name AS category_name, c.color AS category_color,
                 CASE WHEN e.event_date > CURRENT_DATE THEN 'upcoming'
                      WHEN ${EVENT_LAST_DAY} >= CURRENT_DATE THEN 'ongoing'
                      ELSE 'completed' END AS event_status
-                ${executiveView ? `, e.status, e.publish_at, e.posted_at, e.approved_by, e.approved_at, e.email_members,
+                ${executiveView ? `, e.status, e.publish_at, e.posted_at, e.approved_by, e.approved_at, e.email_members, e.source_lang,
                     e.created_by, cu.full_name AS created_by_name, e.created_at, e.updated_at,
                     ${translationsColumn("event", "e")}` : ""}
              FROM events e
@@ -232,8 +236,8 @@ const userModule = {
             params.push(filters.id);
         }
         if (filters.search) {
-            where.push("(n.title ILIKE ? OR n.body ILIKE ?)");
-            params.push(common.likeText(filters.search), common.likeText(filters.search));
+            where.push(`(n.title ILIKE ? OR n.body ILIKE ? OR ${COPY_MATCH("notice", "n", "'title', 'body'")})`);
+            params.push(common.likeText(filters.search), common.likeText(filters.search), common.likeText(filters.search));
         }
         if (filters.tag) {
             where.push("n.tag = ?");
@@ -251,7 +255,7 @@ const userModule = {
         const whereSql = where.join(" AND ");
         const { rows, pagination } = await query.fetchPage(
             executiveView
-                ? `SELECT n.id, ${translatedColumns("notice", "n", translated ? lang : null)}, n.tag, n.event_id, n.status, n.audience, n.published_at, n.email_members,
+                ? `SELECT n.id, ${translatedColumns("notice", "n", translated ? lang : null)}, n.tag, n.event_id, n.status, n.audience, n.published_at, n.email_members, n.source_lang,
                        (SELECT COUNT(*) FROM notice_recipients r WHERE r.notice_id = n.id) AS recipient_count,
                        n.created_by, cu.full_name AS created_by_name, n.created_at, n.updated_at,
                        ${translationsColumn("notice", "n")}
