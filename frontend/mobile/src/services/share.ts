@@ -28,7 +28,7 @@ function eventLocation(event: SocietyEvent) {
   const venueName = event.venueName ?? event.venue;
   const societyLink = !event.coords && !event.mapLink ? society.map_link : '';
   const venue = [venueName, event.address || (societyLink ? society.address : '')].filter(Boolean).join(', ');
-  const link = societyLink || googleMapsUrl({ coords: event.coords, venueName, address: event.address, mapLink: event.mapLink });
+  const link = googleMapsUrl({ coords: event.coords, venueName, address: event.address, mapLink: event.mapLink }, society.map_link);
   return { venue, link };
 }
 

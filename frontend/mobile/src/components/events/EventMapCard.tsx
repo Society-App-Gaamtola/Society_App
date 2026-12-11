@@ -5,6 +5,7 @@ import { colors, fonts, radius, themedStyles } from '../../theme';
 import { Ionicons } from '../../icons';
 import OutlineButton from '../ui/OutlineButton';
 import { useT } from '../../i18n';
+import { useAppInfo } from '../../services/appInfo';
 
 type Props = {
   /** Venue pin. Without it only the "Open in Google Maps" button is shown. */
@@ -23,10 +24,15 @@ const DELTA = 0.01;
 // "Open in Google Maps" button instead of the map (a map without a key would close the app).
 const CAN_SHOW_MAP = Platform.OS !== 'android' || Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 
-/** Google Maps link for the pin (opens the Google Maps app when installed), or a search for the venue. */
-export const googleMapsUrl = ({ coords, venueName, address, mapLink }: Props) => {
+/**
+ * Where the event is on Google Maps (opens the Google Maps app when installed): its pin, else the map link its creator
+ * pasted, else the society's location (App Settings → Society Map Link, as the admin panel does), else a search for
+ * the venue. A venue search alone ("Ahmedabad, <society address>") lands on the wrong place.
+ */
+export const googleMapsUrl = ({ coords, venueName, address, mapLink }: Props, societyMapLink?: string | null) => {
   if (coords) return `https://www.google.com/maps/search/?api=1&query=${coords.latitude},${coords.longitude}`;
   if (mapLink) return mapLink;
+  if (societyMapLink) return societyMapLink;
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([venueName, address].filter(Boolean).join(', '))}`;
 };
 
@@ -36,7 +42,8 @@ export const googleMapsUrl = ({ coords, venueName, address, mapLink }: Props) =>
  */
 export default function EventMapCard(props: Props) {
   const t = useT();
-  const open = () => Linking.openURL(googleMapsUrl(props)).catch(() => {});
+  const { map_link } = useAppInfo();
+  const open = () => Linking.openURL(googleMapsUrl(props, map_link)).catch(() => {});
 
   if (!props.coords || !CAN_SHOW_MAP) {
     return <OutlineButton title="Open in Google Maps" icon="map-outline" onPress={open} />;
