@@ -3,6 +3,7 @@ import type { BadgeStatus, Notice, SocietyEvent } from '../types';
 import { formatDate, formatTime, fromIsoDay, isoDayCount } from '../utils/date';
 import { t } from '../i18n';
 import type { IoniconName } from '../icons';
+import type { Language } from '../theme';
 import { mediaUrl, request } from './client';
 
 /** "garba prasad" → "Garba Prasad" (services/appInfo has the same for screens) */
@@ -43,6 +44,18 @@ export type ApiNotice = {
   event_id: number | null;
   /** ISO date-time */
   published_at: string;
+} & ApiPlace;
+
+/**
+ * Where a notice is: none, the society (the backend fills App Settings' address and pin) or its own place.
+ * Older backends leave it out (= none)
+ */
+export type ApiPlace = {
+  location_type?: 'none' | 'society' | 'custom';
+  venue_address?: string | null;
+  map_link?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
 };
 
 export type HomeData = {
@@ -96,6 +109,9 @@ export type ApiAppInfo = {
   address: string;
   /** The society's Google Maps link: the default location in shared events (App Settings; "" = none) */
   map_link?: string;
+  /** The society's (temple's) pin on the map (App Settings), null when not set */
+  society_latitude?: number | null;
+  society_longitude?: number | null;
   /** The app's download link (Play Store), sent by Share App and the family invitations (App Settings) */
   app_share_link?: string;
   /** Gujarati / Hindi names typed in App Settings for the society's categories (event ones arrive translated) */
@@ -115,7 +131,8 @@ export const saveNotificationSettings = (changes: Partial<NotificationSettings>)
 export const getAppInfo = () => request<ApiAppInfo>('GET', '/user/app-info');
 
 /** For the category chips on the events screen, named in the app's language. */
-export const getEventCategories = () => request<{ categories: ApiCategory[] }>('GET', '/user/event-categories');
+/** lang: names in that language instead of the app's (the English-only Create Event form) */
+export const getEventCategories = (lang?: Language) => request<{ categories: ApiCategory[] }>('GET', '/user/event-categories', { lang });
 
 // --- Shapes used by the existing event and notice cards
 
@@ -178,6 +195,14 @@ export const toNotice = (n: ApiNotice): Notice => ({
   date: formatDate(new Date(n.published_at)),
   description: n.body,
   eventId: n.event_id ? String(n.event_id) : null,
+  place:
+    n.location_type && n.location_type !== 'none'
+      ? {
+          address: n.venue_address ?? null,
+          mapLink: n.map_link ?? null,
+          coords: n.latitude != null && n.longitude != null ? { latitude: n.latitude, longitude: n.longitude } : null,
+        }
+      : null,
   // A category the society added in App Settings: its name as typed, with a tag icon
   ...(NOTICE_TAG[n.tag] ?? { tag: noticeTagLabel(n.tag), icon: 'pricetag-outline' }),
 });

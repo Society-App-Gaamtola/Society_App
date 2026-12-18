@@ -53,6 +53,7 @@ const hi = {
 	rest_event_not_found: "कार्यक्रम नहीं मिला",
 	rest_notice_not_found: "सूचना नहीं मिली",
 	rest_notice_tag_invalid: "कृपया सूची में से सूचना की श्रेणी चुनें",
+	rest_notice_location_required: "पता, Google Maps लिंक या अपना वर्तमान स्थान जोड़ें, या सोसाइटी का स्थान चुनें",
 
 	// Media
 	rest_invalid_media_folder: "यह फ़ाइल सही जगह पर अपलोड नहीं हुई। कृपया फिर से अपलोड करें",

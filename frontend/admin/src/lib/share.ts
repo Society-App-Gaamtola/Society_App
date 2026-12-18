@@ -6,8 +6,8 @@
 const MAX_TEXT = 400;
 const clip = (text: string) => (text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT).trim()}…` : text);
 
-/** App Settings' society details used in the text */
-export type ShareSociety = { name?: string | null; mapLink?: string | null; address?: string | null };
+/** App Settings' society details used in the text (latitude / longitude: the society's pin) */
+export type ShareSociety = { name?: string | null; mapLink?: string | null; address?: string | null; latitude?: number | null; longitude?: number | null };
 
 export type ShareEvent = {
   title: string;
@@ -54,8 +54,21 @@ export function eventShareText(e: ShareEvent, society: ShareSociety) {
     .join('\n');
 }
 
-export const noticeShareText = (n: { title: string; date: string; body: string }, society: ShareSociety) =>
-  [`📢 *${n.title}*`, n.date, '', clip(n.body), '', society.name ? `— ${society.name}` : null].filter((line) => line !== null).join('\n');
+/** Where a notice is, for its text: null (no location), or its address and Google Maps link */
+export type SharePlace = { address?: string | null; link: string } | null;
+
+export const noticeShareText = (n: { title: string; date: string; body: string; place?: SharePlace }, society: ShareSociety) =>
+  [
+    `📢 *${n.title}*`,
+    n.date,
+    '',
+    clip(n.body),
+    ...(n.place ? ['', n.place.address ? `📍 Venue: ${n.place.address}` : null, `🗺️ Location: ${n.place.link}`] : []),
+    '',
+    society.name ? `— ${society.name}` : null,
+  ]
+    .filter((line) => line !== null)
+    .join('\n');
 
 /** Opens WhatsApp (web or app) in a new tab with the message */
 export const openWhatsApp = (text: string) => window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');

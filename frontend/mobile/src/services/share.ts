@@ -50,9 +50,14 @@ export function eventShareText(event: SocietyEvent) {
   return lines.filter((line) => line !== null).join('\n');
 }
 
-/** The notice, and when it is about an event, that event's date, venue and map link */
+/** The notice, its place (its own or the society's), and when it is about an event, that event's date, venue and map link */
 export function noticeShareText(notice: Notice, event?: SocietyEvent | null) {
   const lines = [`📢 *${notice.title}*`, `${notice.date}`, '', clip(notice.description)];
+  const place = notice.place;
+  if (place) {
+    const link = googleMapsUrl({ coords: place.coords, venueName: place.address ?? notice.title, address: place.address, mapLink: place.mapLink }, getSocietyInfo().map_link);
+    lines.push('', place.address ? `📍 ${t('Venue')}: ${place.address}` : '', `🗺️ ${t('Location')}: ${link}`);
+  }
   if (event) {
     const { venue, link } = eventLocation(event);
     lines.push(

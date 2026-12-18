@@ -304,6 +304,13 @@ CREATE TABLE notices (
   notified_at  TIMESTAMPTZ  NULL, -- "new notice" notification sent (common.notifyNewContent)
   email_members SMALLINT    NOT NULL DEFAULT 0, -- Publish and Share: emailed to the members when it goes live
   source_lang   VARCHAR(2)  NOT NULL DEFAULT 'en' CHECK (source_lang IN ('en', 'hi', 'gu')), -- the language its text was typed in
+  -- Where it is (2026-12-16): none; society = App Settings' address / map link / pin, read when shown;
+  -- custom = the address / map link / pin below
+  location_type VARCHAR(16) NOT NULL DEFAULT 'none' CHECK (location_type IN ('none', 'society', 'custom')),
+  venue_address VARCHAR(512) NULL,
+  map_link      VARCHAR(512) NULL,
+  latitude      DOUBLE PRECISION NULL, -- pin on the map (both set, or both NULL)
+  longitude     DOUBLE PRECISION NULL,
   is_active    SMALLINT     NOT NULL DEFAULT 1,
   is_deleted   SMALLINT     NOT NULL DEFAULT 0,
   created_by   BIGINT       NOT NULL,

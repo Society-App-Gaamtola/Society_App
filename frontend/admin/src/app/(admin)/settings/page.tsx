@@ -2,12 +2,13 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import Image from 'next/image';
-import { Bell, CalendarDays, Database, Download, HandCoins, Info, Loader2, Megaphone, Palette, Plus, QrCode, ReceiptText, Settings, Share2, ShieldCheck, X, type LucideIcon } from 'lucide-react';
+import { Bell, CalendarDays, Database, Download, HandCoins, Info, Loader2, MapPin, Megaphone, Navigation, Palette, Plus, QrCode, ReceiptText, Settings, Share2, ShieldCheck, X, type LucideIcon } from 'lucide-react';
 import { Card, ErrorState, Field, FileUpload, PageHeader } from '@/components/common';
 import { Button, Input, Skeleton, Switch, Textarea } from '@/components/ui/primitives';
 import { BACKEND_URL } from '@/config';
 import { useAppSettings, useDownloadBackup, useSaveSettings } from '@/hooks/useFinance';
 import { useUrlState } from '@/hooks/useUrlState';
+import { currentPosition, linkCoords, pinLink, typedCoords, type Coords } from '@/lib/location';
 import { cn, formatDateTime, fromUtc } from '@/lib/utils';
 import { uploadBrandingImage } from '@/services/cloudinary';
 import { noticeTagLabel } from '@/services/adminEvents';
@@ -58,6 +59,11 @@ function changesOf(before: Draft, after: Draft): SettingsChanges {
   if (changes.category_translations) {
     const { event: _event, ...rest } = changes.category_translations;
     changes.category_translations = rest;
+  }
+  // The society pin is saved as a pair (the backend takes both or neither)
+  if ('society_latitude' in changes || 'society_longitude' in changes) {
+    changes.society_latitude = after.settings.society_latitude;
+    changes.society_longitude = after.settings.society_longitude;
   }
   if (JSON.stringify(after.categories) !== JSON.stringify(before.categories)) changes.event_categories = after.categories;
   if (JSON.stringify(after.upi) !== JSON.stringify(before.upi)) changes.upi = after.upi;
@@ -167,6 +173,74 @@ function ListEditor({ items, onChange, readOnly }: { items: string[]; onChange?:
           <p className="mt-2 text-xs text-muted-foreground">Removing a category does not change existing entries that use it.</p>
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * The society's (temple's) exact pin: a full Google Maps link with the place in it, or "lat, long" coordinates, or this
+ * browser's location. The app shows it as the map of every event / notice at the society location. (A short
+ * g.co / maps.app.goo.gl link, like the Society Map Link, has no coordinates in it.)
+ */
+function SocietyPinField({ latitude, longitude, onChange }: { latitude: number | null; longitude: number | null; onChange: (pin: Coords | null) => void }) {
+  const [text, setText] = useState('');
+  const [error, setError] = useState('');
+  const [locating, setLocating] = useState(false);
+  const pin = latitude != null && longitude != null ? { latitude, longitude } : null;
+
+  const read = (value: string) => {
+    setText(value);
+    if (!value.trim()) return setError('');
+    const found = typedCoords(value) ?? linkCoords(value);
+    if (!found) return setError('No coordinates in this. Paste the full Google Maps link of the place (from a computer), or type them like 23.0563, 72.5623.');
+    setError('');
+    onChange(found);
+  };
+  const useMyLocation = async () => {
+    setLocating(true);
+    try {
+      onChange(await currentPosition());
+      setText('');
+      setError('');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not get your location.');
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  return (
+    <div className="text-sm md:col-span-3">
+      <span className="mb-1 block text-xs font-medium text-muted-foreground">Society Location Pin (map)</span>
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          className="min-w-[260px] flex-1"
+          aria-label="Society location pin"
+          value={text}
+          onChange={(e) => read(e.target.value)}
+          placeholder="Full Google Maps link of the temple, or coordinates like 23.0563, 72.5623"
+        />
+        <Button type="button" size="sm" variant="outline" className="border-maroon text-maroon" onClick={useMyLocation} disabled={locating}>
+          {locating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Navigation className="h-4 w-4" />} Use my current location
+        </Button>
+      </div>
+      {pin ? (
+        <span className="mt-1 inline-flex items-center gap-1 rounded-md bg-[#E6F6EC] px-2 py-1 text-xs text-[#1E8E4E]">
+          <MapPin className="h-3.5 w-3.5" /> Pin: {pin.latitude}, {pin.longitude}
+          <a className="underline" href={pinLink(pin)} target="_blank" rel="noreferrer">
+            check on map
+          </a>
+          <button type="button" aria-label="Remove pin" onClick={() => onChange(null)}>
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </span>
+      ) : (
+        <span className="mt-1 block text-xs text-[#B26A00]">No pin yet: events and notices at the society location show only an &quot;Open in Google Maps&quot; button in the app.</span>
+      )}
+      {error ? <span className="mt-1 block text-xs text-[#C62828]">{error}</span> : null}
+      <span className="mt-1 block text-xs text-muted-foreground">
+        The default location of events and notices (&quot;Society / Temple location&quot;): shown as their map in the app and shared with them.
+      </span>
     </div>
   );
 }
@@ -294,6 +368,11 @@ export default function SettingsPage() {
                         Shared with every event that has no map pin or map link of its own
                       </span>
                     </Field>
+                    <SocietyPinField
+                      latitude={s.society_latitude}
+                      longitude={s.society_longitude}
+                      onChange={(pin) => setDraft((d) => (d ? { ...d, settings: { ...d.settings, society_latitude: pin?.latitude ?? null, society_longitude: pin?.longitude ?? null } } : d))}
+                    />
                     <Field label="App Download Link (Play Store)" error={shareLinkError} className="md:col-span-3">
                       <Input
                         value={s.app_share_link ?? ''}

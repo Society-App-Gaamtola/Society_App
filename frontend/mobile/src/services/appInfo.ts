@@ -25,6 +25,8 @@ const DEFAULT_INFO: AppInfo = {
   phone: '',
   address: '',
   map_link: '',
+  society_latitude: null,
+  society_longitude: null,
   logo_url: null,
   social_links: [],
 };

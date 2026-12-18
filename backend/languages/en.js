@@ -53,6 +53,7 @@ const en = {
 	rest_event_not_found: "Event not found",
 	rest_notice_not_found: "Notice not found",
 	rest_notice_tag_invalid: "Please choose a notice category from the list",
+	rest_notice_location_required: "Add the address, a Google Maps link or your current location, or choose the society location",
 
 	// Media
 	rest_invalid_media_folder: "This file was not uploaded to the right place. Please upload it again",

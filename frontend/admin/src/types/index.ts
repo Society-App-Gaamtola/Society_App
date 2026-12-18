@@ -329,6 +329,12 @@ export type BackendNotice = {
   email_members: 0 | 1;
   recipient_count: number;
   recipient_ids?: number[];
+  /** Where it is: none, the society (App Settings) or its own place (the fields below) */
+  location_type?: 'none' | 'society' | 'custom';
+  venue_address?: string | null;
+  map_link?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   /** The language its own text is typed in, and the copies in the other two */
   source_lang: ContentLang;
   translations?: ContentCopies;

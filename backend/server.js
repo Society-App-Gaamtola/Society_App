@@ -25,7 +25,7 @@ app.set("trust proxy", 1);
 app.get("/health", (req, res) => res.json({ status: "ok", uptime_seconds: Math.round(process.uptime()) }));
 
 app.use(cors({
-  origin: constant.ADMIN_PANEL_URL, 
+  origin: process.env.NODE_ENV === "production" ? constant.ADMIN_PANEL_URL : [constant.ADMIN_PANEL_URL, ...constant.WEB_APP_URLS],
   methods: ["GET", "POST", "PUT", "DELETE"],
   credentials: true
 }));

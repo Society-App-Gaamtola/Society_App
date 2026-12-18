@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { surface } from '../../styles/common';
 import { colors, fonts, themedStyles } from '../../theme';
 import { Ionicons, MaterialCommunityIcons, type McIconName } from '../../icons';
@@ -12,9 +12,10 @@ export const PAYMENT_METHODS: { method: DonationMethod; icon: McIconName; hint: 
   { method: 'Cash', icon: 'cash-multiple', hint: 'Pay at the Mandal office' },
 ];
 
-type Props = { selected: DonationMethod; onSelect: (method: DonationMethod) => void };
+/** selected: null until the donor picks one */
+type Props = { selected: DonationMethod | null; onSelect: (method: DonationMethod) => void };
 
-/** Radio list of the ways to pay. */
+/** Radio list of the ways to pay: UPI app, QR code or cash at the office. */
 export default function PaymentMethodList({ selected, onSelect }: Props) {
   const t = useT();
   return (

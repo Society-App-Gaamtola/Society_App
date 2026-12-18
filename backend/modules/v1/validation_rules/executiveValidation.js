@@ -86,7 +86,14 @@ const noticeSchema = Joi.object({
   email_members: Joi.boolean().default(false),
   source_lang: sourceLang,
   translations: noticeTranslations,
-});
+  // Where it is: none, society (App Settings' address / map link / pin) or custom (the fields below, at least one).
+  // Left out: none on a new notice (older apps), unchanged on an edit
+  location_type: Joi.string().valid(...Object.values(constant.LOCATION_TYPE)),
+  venue_address: optionalText(constant.ADDRESS_LINE_MAX_LENGTH),
+  map_link: Joi.string().trim().uri({ scheme: ["http", "https"] }).max(constant.MEDIA_URL_MAX_LENGTH).allow("", null),
+  latitude: Joi.number().min(-90).max(90).allow(null),
+  longitude: Joi.number().min(-180).max(180).allow(null),
+}).and("latitude", "longitude").messages({ "object.and": "latitude and longitude must be sent together" });
 
 // ---------- Media (gallery moderation) ----------
 // ---------- Approve / reject (events and media) ----------

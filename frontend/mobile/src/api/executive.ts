@@ -2,7 +2,7 @@
 // Every call is allowed by the user's role and sections in the backend route (executive permissions); the app only
 // shows the screens the user's permissions allow (AuthUser.permissions).
 import { request } from './client';
-import type { ApiEvent, Pagination } from './user';
+import type { ApiEvent, ApiPlace, Pagination } from './user';
 import type { ContentCopies, Donation, DonationStatus, PaymentMode } from '../types';
 import type { Language } from '../theme';
 
@@ -82,7 +82,7 @@ export type NoticeBody = {
   source_lang?: Language;
   /** The title / text in the other two languages ("" removes a copy) */
   translations?: ContentCopies;
-};
+} & ApiPlace;
 export type ApiNoticeStatus = 'draft' | 'published';
 /** A notice in its creator's view: the board fields plus its status */
 export type ApiExecNotice = {
@@ -99,7 +99,7 @@ export type ApiExecNotice = {
   translations?: ContentCopies;
   created_at: string;
   updated_at: string;
-};
+} & ApiPlace;
 
 export const createNotice = (body: NoticeBody) => request<{ notice: { id: number } }>('POST', '/user/notices', { body });
 export const updateNotice = (id: number, body: NoticeBody) => request<{ notice: ApiExecNotice }>('PUT', `/user/notices/${id}`, { body });

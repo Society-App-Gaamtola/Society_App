@@ -53,6 +53,7 @@ const gu = {
 	rest_event_not_found: "કાર્યક્રમ મળ્યો નથી",
 	rest_notice_not_found: "સૂચના મળી નથી",
 	rest_notice_tag_invalid: "કૃપા કરીને યાદીમાંથી સૂચનાની શ્રેણી પસંદ કરો",
+	rest_notice_location_required: "સરનામું, Google Maps લિંક અથવા તમારું હાલનું સ્થાન ઉમેરો, અથવા સોસાયટીનું સ્થાન પસંદ કરો",
 
 	// Media
 	rest_invalid_media_folder: "આ ફાઇલ સાચી જગ્યાએ અપલોડ થઈ નથી. કૃપા કરીને ફરી અપલોડ કરો",

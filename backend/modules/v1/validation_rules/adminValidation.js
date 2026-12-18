@@ -170,6 +170,9 @@ const settingsSchema = Joi.object({
   phone: Joi.string().trim().pattern(/^\+?[\d\s-]{7,20}$/).allow("").messages({ "string.pattern.base": "phone must be a phone number" }),
   address: Joi.string().trim().max(512).allow(""),
   map_link: Joi.string().trim().max(constant.SOCIAL_LINK_MAX_LENGTH).uri({ scheme: ["https", "http"] }).allow(""),
+  // The society's pin (both or neither; null removes it)
+  society_latitude: Joi.number().min(-90).max(90).allow(null),
+  society_longitude: Joi.number().min(-180).max(180).allow(null),
   app_share_link: Joi.string().trim().max(constant.SOCIAL_LINK_MAX_LENGTH).uri({ scheme: ["https"] }).allow(""),
   logo_url: mediaUrl.allow(null),
   show_gujarati_name: Joi.boolean(),
@@ -207,7 +210,8 @@ const settingsSchema = Joi.object({
     qr_image_url: mediaUrl.allow("", null),
     display_note: Joi.string().trim().max(256).allow("", null),
   }).allow(null),
-}).min(1);
+}).min(1).and("society_latitude", "society_longitude")
+  .messages({ "object.and": "society_latitude and society_longitude must be sent together" });
 
 const memberStatusSchema = Joi.object({
   status: Joi.string().valid(...Object.values(constant.USER_STATUS)).required(),

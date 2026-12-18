@@ -13,6 +13,8 @@ const {
 // Last day of the event (one-day events have no end_date)
 const EVENT_LAST_DAY = "COALESCE(e.end_date, e.event_date)";
 const NOTICE_DATE = "COALESCE(n.published_at, n.created_at)";
+// Where a notice is (location_type none | society | custom, and a custom place's address / map link / pin)
+const NOTICE_PLACE = "n.location_type, n.venue_address, n.map_link, n.latitude, n.longitude";
 // Search: one of the item's typed copies (other languages) of `fields` matches the next ILIKE parameter
 const COPY_MATCH = (entityType, alias, fields) => `EXISTS (SELECT 1 FROM content_translations c
     WHERE c.entity_type = '${entityType}' AND c.entity_id = ${alias}.id AND c.field IN (${fields}) AND c.value ILIKE ?)`;
@@ -21,6 +23,18 @@ const COPY_MATCH = (entityType, alias, fields) => `EXISTS (SELECT 1 FROM content
 // by code), else the language files (category_<code>, the built-in ones), else the name as stored (English)
 const categoryName = (lang, code, name, typed = {}) => typed[code]?.[lang] || common.translate(lang, `category_${code}`, name);
 const eventCategoryCopies = async () => (await common.getSettings()).category_translations?.event ?? {};
+
+// An event / notice at the society location (LOCATION_TYPE.SOCIETY) shows App Settings' address and pin, read now, so a
+// change in App Settings reaches every such item at once. Nothing is copied into the item: the edit forms (executive
+// view, original text) get the stored values. The map link isn't filled: the apps fall back to App Settings' map_link
+const societyPlace = (settings) => ({
+    venue_address: settings.address || null,
+    latitude: settings.society_latitude ?? null,
+    longitude: settings.society_longitude ?? null,
+});
+// An event has no location_type: it is at the society when it has no address, map link or pin of its own (the stored
+// address, not a typed copy)
+const EVENT_AT_SOCIETY = "(COALESCE(e.venue_address, '') = '' AND COALESCE(e.map_link, '') = '' AND e.latitude IS NULL) AS at_society";
 
 const { routeId } = common;
 
@@ -167,7 +181,7 @@ const userModule = {
                 TO_CHAR(e.event_date, 'YYYY-MM-DD') AS event_date,
                 TO_CHAR(e.end_date, 'YYYY-MM-DD') AS end_date,
                 e.start_time, e.end_time, e.map_link, e.poster_url,
-                e.contact_number, e.latitude, e.longitude, e.is_featured,
+                e.contact_number, e.latitude, e.longitude, e.is_featured, ${EVENT_AT_SOCIETY},
                 COALESCE((SELECT json_agg(i.image_url ORDER BY i.sort_order, i.id) FROM event_images i
                           WHERE i.event_id = e.id), '[]'::json) AS images,
                 c.id AS category_id, c.code AS category_code, c.name AS category_name, c.color AS category_color,
@@ -191,13 +205,11 @@ const userModule = {
         );
 
         const typed = await eventCategoryCopies();
-        // An event without its own venue address is at the society's: App Settings' address (read now, so a change in
-        // App Settings shows on every such event at once). The edit forms (executive view, original text) get the
-        // stored value, so the address is never copied into the event
-        const societyAddress = executiveView && !translated ? null : (await common.getSettings()).address || null;
-        const events = rows.map(({ category_id, category_code, category_name, category_color, poster_url, images, ...event }) => ({
+        // An event with no place of its own is at the society (societyPlace); not in the edit forms (original text)
+        const society = executiveView && !translated ? null : societyPlace(await common.getSettings());
+        const events = rows.map(({ category_id, category_code, category_name, category_color, poster_url, images, at_society, ...event }) => ({
             ...event,
-            venue_address: event.venue_address || societyAddress,
+            ...(society && at_society ? society : {}),
             poster_url: common.mediaUrl(poster_url),
             images: images.map((url) => common.mediaUrl(url)),
             category: { id: category_id, code: category_code, name: categoryName(lang, category_code, category_name, typed), color: category_color },
@@ -256,6 +268,7 @@ const userModule = {
         const { rows, pagination } = await query.fetchPage(
             executiveView
                 ? `SELECT n.id, ${translatedColumns("notice", "n", translated ? lang : null)}, n.tag, n.event_id, n.status, n.audience, n.published_at, n.email_members, n.source_lang,
+                       ${NOTICE_PLACE},
                        (SELECT COUNT(*) FROM notice_recipients r WHERE r.notice_id = n.id) AS recipient_count,
                        n.created_by, cu.full_name AS created_by_name, n.created_at, n.updated_at,
                        ${translationsColumn("notice", "n")}
@@ -264,7 +277,7 @@ const userModule = {
                    LEFT JOIN users cu ON cu.id = n.created_by
                    WHERE ${whereSql}
                    ORDER BY n.updated_at DESC, n.id DESC`
-                : `SELECT n.id, ${translatedColumns("notice", "n", lang)}, n.tag, n.event_id, ${NOTICE_DATE} AS published_at
+                : `SELECT n.id, ${translatedColumns("notice", "n", lang)}, n.tag, n.event_id, ${NOTICE_DATE} AS published_at, ${NOTICE_PLACE}
                    FROM notices n
                    ${translationJoin("notice", "n", lang)}
                    WHERE ${whereSql}
@@ -274,7 +287,11 @@ const userModule = {
             { page, limit, withTotal },
         );
 
-        return { notices: rows, pagination };
+        // A notice at the society location shows App Settings' address and pin (not in the edit form: original values)
+        const society = executiveView && !translated ? null : societyPlace(await common.getSettings());
+        const notices = rows.map((notice) =>
+            (society && notice.location_type === constant.LOCATION_TYPE.SOCIETY ? { ...notice, ...society } : notice));
+        return { notices, pagination };
     },
 
     // Everything the home page needs in one call
@@ -829,6 +846,9 @@ const userModule = {
                 phone: settings.phone,
                 address: settings.address,
                 map_link: settings.map_link, // the default location in shared events
+                // The society's (temple's) pin: "Society location" in Create Event / Post Notice, and its map
+                society_latitude: settings.society_latitude,
+                society_longitude: settings.society_longitude,
                 app_share_link: settings.app_share_link, // the app's download link (Share App, family invitations)
                 // The Gujarati / Hindi names typed for notice / donation / expense categories (the app's t() uses them)
                 category_translations: settings.category_translations,

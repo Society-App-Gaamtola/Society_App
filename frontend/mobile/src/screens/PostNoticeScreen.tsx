@@ -28,11 +28,12 @@ import {
 } from '../components';
 import type { ContentCopies } from '../types';
 import { noticeTagLabel, refreshAppInfo, useAppInfo } from '../services/appInfo';
-import { getAppLanguage, useT } from '../i18n';
+import { EnglishOnly, useT } from '../i18n';
+import LocationPicker, { placeError, placeFields, toPlace, type Place } from '../components/form/LocationPicker';
 import type { Language } from '../theme';
 
 type Nav = NativeStackNavigationProp<HomeStackParamList, 'PostNotice'>;
-type Field = 'title' | 'body';
+type Field = 'title' | 'body' | 'place';
 
 const NO_EVENT = 'No event';
 const MAX_TITLE = 256;
@@ -47,9 +48,11 @@ const COPY_FIELDS: CopyField[] = [
  *  so the notice's WhatsApp share carries that event's venue and map link. With noticeId: edit that notice (PUT). */
 export default function PostNoticeScreen() {
   return (
-    <PermissionGate permission="notices">
-      <PostNoticeForm />
-    </PermissionGate>
+    <EnglishOnly>
+      <PermissionGate permission="notices">
+        <PostNoticeForm />
+      </PermissionGate>
+    </EnglishOnly>
   );
 }
 
@@ -60,8 +63,9 @@ function PostNoticeForm() {
   const [loadingNotice, setLoadingNotice] = useState(!!editId);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
-  // The form is typed in the app language (an edit: the notice's own); the title / text in the other two are its copies
-  const [sourceLang, setSourceLang] = useState<Language>(getAppLanguage);
+  // The form is in English whatever the app language (EnglishOnly), so its text is typed in English; the Gujarati /
+  // Hindi copies go in TranslationFields. An edit keeps the notice's own language
+  const [sourceLang, setSourceLang] = useState<Language>('en');
   const [copies, setCopies] = useState<ContentCopies>({});
   // The categories come from App Settings (Important / General / Event are translated, the society's own show as typed)
   const tags = useAppInfo().notice_tags;
@@ -71,8 +75,10 @@ function PostNoticeForm() {
   const [events, setEvents] = useState<ApiEvent[]>([]);
   const [eventId, setEventId] = useState<number | null>(null);
   const [eventSheet, setEventSheet] = useState(false);
+  // Where it is: the society's location (App Settings) by default, another place, or none
+  const [place, setPlace] = useState<Place>(() => toPlace({}, 'society'));
   const [saving, setSaving] = useState(false);
-  const { errors, setErrors, fieldProps } = useFormErrors<Field>();
+  const { errors, setErrors, clearError, fieldProps } = useFormErrors<Field>();
 
   // The latest notice categories; a new notice starts on General, or the first category when General was removed
   useEffect(() => {
@@ -102,18 +108,22 @@ function PostNoticeForm() {
         setEventId(data.notice.event_id);
         setPublished(data.notice.status === 'published');
         setEmailMembers(data.notice.email_members === 1);
+        const n = data.notice;
+        setPlace(toPlace({ address: n.venue_address, mapLink: n.map_link, latitude: n.latitude, longitude: n.longitude }, n.location_type ?? 'none'));
       })
       .catch((e) => Alert.alert(t('Could not load the notice'), e instanceof Error ? e.message : t('Please try again.')))
       .finally(() => setLoadingNotice(false));
   }, [editId, t]);
 
-  const eventLabel = (e: ApiEvent) => `${e.title} · ${formatDate(fromIsoDay(e.event_date))}`;
+  const eventLabel = (e: ApiEvent) => `${e.title} · ${formatDate(fromIsoDay(e.event_date), t)}`;
   const chosen = events.find((e) => e.id === eventId);
 
   const save = async (action: NoticeBody['action']) => {
     const next: typeof errors = {};
     if (!title.trim()) next.title = 'Please enter the notice title.';
     if (!body.trim()) next.body = 'Please write the notice.';
+    const placeProblem = placeError(place);
+    if (placeProblem) next.place = placeProblem;
     setErrors(next);
     if (Object.keys(next).length) return;
     setSaving(true);
@@ -127,6 +137,8 @@ function PostNoticeForm() {
         email_members: action === 'publish' && emailMembers,
         source_lang: sourceLang,
         translations: cleanCopies(copies, COPY_FIELDS, sourceLang),
+        location_type: place.mode,
+        ...placeFields(place),
       };
       const { message } = editId ? await updateNotice(editId, notice) : await createNotice(notice);
       showToast(message);
@@ -200,6 +212,16 @@ function PostNoticeForm() {
               <Text style={styles.hintText}>{t('Sharing this notice also sends the event venue and map link.')}</Text>
             </View>
           ) : null}
+
+          <LocationPicker
+            value={place}
+            onChange={(next) => {
+              setPlace(next);
+              clearError('place');
+            }}
+            allowNone
+            error={errors.place}
+          />
 
           {/* Publish and Share (email): only before the notice is first published (it was announced then) */}
           {!published ? (

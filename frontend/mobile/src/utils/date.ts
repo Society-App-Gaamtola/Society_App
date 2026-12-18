@@ -10,8 +10,8 @@ export const MONTH_NAMES = [
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
-/** "10 Oct 2026" (the month in the app's language) */
-export const formatDate = (d: Date) => `${pad2(d.getDate())} ${t(MONTHS[d.getMonth()])} ${d.getFullYear()}`;
+/** "10 Oct 2026" (the month in the app's language; pass a component's useT() to follow EnglishOnly) */
+export const formatDate = (d: Date, tr: (text: string) => string = t) => `${pad2(d.getDate())} ${tr(MONTHS[d.getMonth()])} ${d.getFullYear()}`;
 
 /** "October 2026"-style month name in the app's language */
 export const monthName = (monthIndex: number) => t(MONTH_NAMES[monthIndex]);

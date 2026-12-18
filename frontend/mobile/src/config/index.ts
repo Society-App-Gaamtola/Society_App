@@ -1,11 +1,19 @@
+import { Platform } from 'react-native';
 import type { ReportFormat } from '../types';
 
 /** Minimum donation (in ₹) required before an executive membership request can be approved. */
 export const MIN_EXECUTIVE_DONATION = 10000;
 
 // Set in frontend/mobile/.env (see .env.example).
-export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:5020/api/v1';
-export const API_KEY = process.env.EXPO_PUBLIC_API_KEY ?? '';
+// In the browser (expo start --web, testing only) the app talks to the backend on this PC, whose CORS allows it
+// (EXPO_PUBLIC_WEB_API_URL changes it); the Render backend refuses browser calls from localhost.
+export const API_URL =
+  Platform.OS === 'web'
+    ? process.env.EXPO_PUBLIC_WEB_API_URL ?? 'http://localhost:5020/api/v1'
+    : process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:5020/api/v1';
+// The local backend's api-key (backend/.env API_KEY) differs from Render's: the browser uses EXPO_PUBLIC_WEB_API_KEY
+export const API_KEY =
+  (Platform.OS === 'web' ? process.env.EXPO_PUBLIC_WEB_API_KEY : undefined) ?? process.env.EXPO_PUBLIC_API_KEY ?? '';
 
 /** The backend's public web pages (Google Play): Privacy Policy + Terms of Use, and account deletion without the app */
 const SITE_URL = API_URL.replace(/\/api\/v1\/?$/, '');
@@ -50,6 +58,9 @@ export const APP_VERSION = '1.0.0';
 
 /** Amounts offered as one-tap choices on the Donate screen. */
 export const DONATION_PRESETS = [501, 1001, 2501, 5001, 11000];
+
+/** Donate screen: how long the "payment done" animation stays after it has played, before the Payment History shows. */
+export const DONATION_SUCCESS_MS = 2000;
 
 /** Most items the backend sends in one page (MAX_PAGE_SIZE in backend/config/constant.js). */
 export const MAX_PAGE_SIZE = 50;

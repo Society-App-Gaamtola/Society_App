@@ -119,6 +119,12 @@ export type NoticeBody = {
   /** The language the title / text are typed in, and the copies in the other two */
   source_lang?: ContentLang;
   translations?: ContentCopies;
+  /** Where it is (left out = unchanged on an edit) */
+  location_type?: 'none' | 'society' | 'custom';
+  venue_address?: string;
+  map_link?: string;
+  latitude?: number | null;
+  longitude?: number | null;
 };
 
 export const noticesApi = {

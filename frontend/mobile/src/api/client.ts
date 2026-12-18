@@ -1,5 +1,6 @@
 import { API_KEY, API_URL } from '../config';
 import { getAppLanguage } from '../i18n';
+import type { Language } from '../theme';
 
 // Render's free plan sleeps when idle and takes up to about a minute to wake: the first request must wait that long
 // instead of showing "Could not reach the server" (e.g. to a Google Play reviewer)
@@ -53,18 +54,19 @@ export const setSessionExpiredHandler = (handler: ((message: string) => void) | 
   onSessionExpired = handler;
 };
 
-type RequestOptions = { body?: object; form?: FormData };
+/** lang: the language of the reply (Accept-Language) when it must differ from the app's, e.g. an English-only form */
+type RequestOptions = { body?: object; form?: FormData; lang?: Language };
 
 /** Calls the backend. Resolves for `code` 1 and 5, throws ApiError for everything else. */
 export async function request<T = undefined>(
   method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   path: string,
-  { body, form }: RequestOptions = {},
+  { body, form, lang }: RequestOptions = {},
 ): Promise<ApiResponse<T>> {
   const headers: Record<string, string> = {
     'api-key': API_KEY,
     Accept: 'application/json',
-    'Accept-Language': getAppLanguage(),
+    'Accept-Language': lang ?? getAppLanguage(),
   };
   if (authToken) headers.Authorization = `Bearer ${authToken}`;
   // Multipart requests set their own Content-Type, with the boundary.

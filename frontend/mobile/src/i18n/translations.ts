@@ -574,6 +574,13 @@ export const translations: Record<string, Entry> = {
   },
   'Could not save the donation': { gu: 'દાન સાચવી શકાયું નહીં', hi: 'दान सहेजा नहीं जा सका' },
   'Thank you for your donation!': { gu: 'તમારા દાન બદલ આભાર!', hi: 'आपके दान के लिए धन्यवाद!' },
+  'Choose an amount to see the payment options.': {
+    gu: 'ચુકવણીના વિકલ્પો જોવા માટે રકમ પસંદ કરો.',
+    hi: 'भुगतान के विकल्प देखने के लिए राशि चुनें।',
+  },
+  'Confirming your payment…': { gu: 'તમારી ચુકવણીની પુષ્ટિ થઈ રહી છે…', hi: 'आपके भुगतान की पुष्टि हो रही है…' },
+  'Payment History': { gu: 'ચુકવણીનો ઇતિહાસ', hi: 'भुगतान का इतिहास' },
+  'Loading your payment history…': { gu: 'તમારો ચુકવણીનો ઇતિહાસ લોડ થઈ રહ્યો છે…', hi: 'आपका भुगतान इतिहास लोड हो रहा है…' },
   'Please pay at the office. Your receipt is confirmed once the treasurer receives it.': {
     gu: 'કૃપા કરીને ઓફિસ પર ચૂકવો. ખજાનચીને મળ્યા પછી તમારી રસીદની પુષ્ટિ થશે.',
     hi: 'कृपया ऑफ़िस में भुगतान करें। कोषाध्यक्ष को मिलने के बाद आपकी रसीद की पुष्टि होगी।',
@@ -1029,6 +1036,22 @@ export const translations: Record<string, Entry> = {
   'Finding your location…': { gu: 'તમારું સ્થાન શોધી રહ્યા છીએ…', hi: 'आपका स्थान खोज रहे हैं…' },
   'Update pin to my location': { gu: 'પિન મારા સ્થાને બદલો', hi: 'पिन मेरे स्थान पर बदलें' },
   'Use my current location': { gu: 'મારું હાલનું સ્થાન વાપરો', hi: 'मेरा वर्तमान स्थान इस्तेमाल करें' },
+  'Society / Temple location': { gu: 'સોસાયટી / મંદિરનું સ્થાન', hi: 'सोसाइटी / मंदिर का स्थान' },
+  'Another place': { gu: 'બીજું સ્થળ', hi: 'दूसरी जगह' },
+  'No location': { gu: 'કોઈ સ્થાન નહીં', hi: 'कोई स्थान नहीं' },
+  'View on map': { gu: 'નકશા પર જુઓ', hi: 'नक्शे पर देखें' },
+  'The society address is not set yet (admin panel → App Settings).': {
+    gu: 'સોસાયટીનું સરનામું હજુ સેટ નથી (એડમિન પેનલ → App Settings).',
+    hi: 'सोसाइटी का पता अभी सेट नहीं है (एडमिन पैनल → App Settings).',
+  },
+  'Add the address, a Google Maps link or your current location.': {
+    gu: 'સરનામું, Google Maps લિંક અથવા તમારું હાલનું સ્થાન ઉમેરો.',
+    hi: 'पता, Google Maps लिंक या अपना वर्तमान स्थान जोड़ें।',
+  },
+  'Shared with it on WhatsApp so members can open the exact place in Google Maps.': {
+    gu: 'WhatsApp પર તેની સાથે મોકલાય છે, જેથી સભ્યો Google Maps માં ચોક્કસ સ્થળ ખોલી શકે.',
+    hi: 'WhatsApp पर इसके साथ भेजा जाता है, ताकि सदस्य Google Maps में सही जगह खोल सकें।',
+  },
   'Remove pin': { gu: 'પિન દૂર કરો', hi: 'पिन हटाएँ' },
   'Shared with the event on WhatsApp so members can open the exact place in Google Maps.': { gu: 'કાર્યક્રમ સાથે WhatsApp પર મોકલાશે, જેથી સભ્યો Google Maps માં ચોક્કસ જગ્યા ખોલી શકે.', hi: 'कार्यक्रम के साथ WhatsApp पर भेजा जाएगा, ताकि सदस्य Google Maps में सही जगह खोल सकें।' },
   'Location permission needed': { gu: 'સ્થાનની પરવાનગી જરૂરી છે', hi: 'स्थान की अनुमति ज़रूरी है' },

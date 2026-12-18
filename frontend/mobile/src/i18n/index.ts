@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { createContext, createElement, useContext, useSyncExternalStore, type ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { STORAGE_KEYS } from '../config';
 import type { Language } from '../theme';
@@ -55,11 +55,28 @@ export function setTypedNames(names: Record<string, { gu?: string; hi?: string }
  */
 export function t(text: string, vars?: Vars): string {
   const lang = currentLanguage as 'gu' | 'hi';
-  let out = currentLanguage === 'en' ? text : typedNames[text]?.[lang] || translations[text]?.[lang] || text;
+  return fill(currentLanguage === 'en' ? text : typedNames[text]?.[lang] || translations[text]?.[lang] || text, vars);
+}
+
+/** t() of a screen kept in English (EnglishOnly): the English text, with its {values} filled in */
+const tEnglish = (text: string, vars?: Vars) => fill(text, vars);
+
+function fill(text: string, vars?: Vars) {
+  let out = text;
   if (vars) {
     for (const [key, value] of Object.entries(vars)) out = out.split(`{${key}}`).join(String(value));
   }
   return out;
+}
+
+/**
+ * Keeps a screen in English whatever the app language: useT() inside it (the screen's own text and every shared
+ * component's) returns the English text. Used by the Create Event and Post Notice forms, whose own fields are always
+ * typed in English (their Gujarati / Hindi copies go in TranslationFields below them)
+ */
+const EnglishContext = createContext(false);
+export function EnglishOnly({ children }: { children: ReactNode }) {
+  return createElement(EnglishContext.Provider, { value: true }, children);
 }
 
 /** The current language; the component re-renders when it changes. */
@@ -67,8 +84,8 @@ export function useLanguage() {
   return useSyncExternalStore(subscribe, getAppLanguage);
 }
 
-/** t() for a component: also re-renders the component when the language changes. */
+/** t() for a component: also re-renders the component when the language changes. English inside EnglishOnly */
 export function useT() {
   useLanguage();
-  return t;
+  return useContext(EnglishContext) ? tEnglish : t;
 }

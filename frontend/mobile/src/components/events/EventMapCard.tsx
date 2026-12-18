@@ -22,7 +22,9 @@ const DELTA = 0.01;
 // Google Maps on Android needs an API key in a built app (APK); Expo Go brings its own. Until the
 // react-native-maps plugin has `androidGoogleMapsApiKey` in app.json, a built Android app shows the
 // "Open in Google Maps" button instead of the map (a map without a key would close the app).
-const CAN_SHOW_MAP = Platform.OS !== 'android' || Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
+// The browser (expo start --web) has no map at all (metro.config.js leaves react-native-maps out there).
+const CAN_SHOW_MAP =
+  Platform.OS !== 'web' && (Platform.OS !== 'android' || Constants.executionEnvironment === ExecutionEnvironment.StoreClient);
 
 /**
  * Where the event is on Google Maps (opens the Google Maps app when installed): its pin, else the map link its creator

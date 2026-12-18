@@ -23,8 +23,10 @@ import { useAppSettings } from '@/hooks/useFinance';
 import { useUrlState } from '@/hooks/useUrlState';
 import { exportEventPdf, exportNoticePdf } from '@/lib/exporters';
 import { useNavigate } from '@/lib/navigation';
-import { eventLocation, eventShareText, noticeShareText, openWhatsApp, type ShareSociety } from '@/lib/share';
+import { eventLocation, eventShareText, noticeShareText, openWhatsApp, type SharePlace, type ShareSociety } from '@/lib/share';
+import { pinLink } from '@/lib/location';
 import { cleanCopies, TranslationInputs, type CopyField } from './TranslationInputs';
+import { LocationField, placeBody, placeProblem, toPlaceDraft, type PlaceDraft } from './LocationField';
 import { formatDate, formatDateTime, isImageUrl, todayISO } from '@/lib/utils';
 import {
   EVENT_STATUS_LABEL,
@@ -68,7 +70,7 @@ const eventTimes = (e: BackendEvent) => [timeLabel(e.start_time), timeLabel(e.en
 const noticeAudience = (n: BackendNotice) => (n.audience === 'selected' ? `${n.recipient_count} selected members` : 'All members');
 
 /** The event / notice as a PDF in the receipt design (lib/exporters) */
-const eventPdf = (e: BackendEvent) =>
+const eventPdf = (e: BackendEvent, society: ShareSociety) =>
   exportEventPdf({
     id: e.id,
     title: e.title,
@@ -76,10 +78,10 @@ const eventPdf = (e: BackendEvent) =>
     dates: eventDates(e),
     times: eventTimes(e),
     venue: e.venue_name,
-    address: e.venue_address,
+    address: toShareEvent(e, society).address,
     organizer: e.organizer_name,
     contact: e.contact_number,
-    mapLink: e.map_link || (e.latitude != null && e.longitude != null ? `https://www.google.com/maps?q=${e.latitude},${e.longitude}` : null),
+    mapLink: eventLocation(toShareEvent(e, society), society).link,
     description: e.description,
     status: e.status,
     statusLabel: EVENT_STATUS_LABEL[e.status],
@@ -100,24 +102,48 @@ const noticePdf = (n: BackendNotice) =>
 /** App Settings' society details for the WhatsApp text (name, location for events without their own) */
 function useShareSociety(): ShareSociety {
   const s = useAppSettings().data?.settings;
-  return useMemo(() => ({ name: s?.society_name, mapLink: s?.map_link, address: s?.address }), [s?.society_name, s?.map_link, s?.address]);
+  return useMemo(
+    () => ({ name: s?.society_name, mapLink: s?.map_link, address: s?.address, latitude: s?.society_latitude, longitude: s?.society_longitude }),
+    [s?.society_name, s?.map_link, s?.address, s?.society_latitude, s?.society_longitude],
+  );
 }
-/** society: an event without its own venue address is at the society's (App Settings → Address) */
-const toShareEvent = (e: BackendEvent, society: ShareSociety) => ({
-  title: e.title,
-  dates: eventDates(e),
-  times: eventTimes(e),
-  venue: e.venue_name,
-  address: e.venue_address || society.address || null,
-  mapLink: e.map_link,
-  latitude: e.latitude,
-  longitude: e.longitude,
-  contact: e.contact_number,
-  description: e.description,
-});
+/** An event with no address, map link or pin of its own is at the society (App Settings' address and pin) */
+const eventAtSociety = (e: BackendEvent) => !e.venue_address && !e.map_link && e.latitude == null;
+const toShareEvent = (e: BackendEvent, society: ShareSociety) => {
+  const atSociety = eventAtSociety(e);
+  return {
+    title: e.title,
+    dates: eventDates(e),
+    times: eventTimes(e),
+    venue: e.venue_name,
+    address: atSociety ? society.address || null : e.venue_address,
+    mapLink: e.map_link,
+    latitude: atSociety ? (society.latitude ?? null) : e.latitude,
+    longitude: atSociety ? (society.longitude ?? null) : e.longitude,
+    contact: e.contact_number,
+    description: e.description,
+  };
+};
+/**
+ * Where a notice is: none, the society's location (App Settings' address, pin or map link) or its own place
+ * (its map link, its pin, else the society's map link like an event, else a search for its address)
+ */
+const noticePlace = (n: BackendNotice, society: ShareSociety): SharePlace => {
+  if (!n.location_type || n.location_type === 'none') return null;
+  const own = n.location_type === 'custom';
+  const address = own ? n.venue_address : society.address;
+  const lat = own ? n.latitude : society.latitude;
+  const lng = own ? n.longitude : society.longitude;
+  const link =
+    (own && n.map_link) ||
+    (lat != null && lng != null ? pinLink({ latitude: lat, longitude: lng }) : '') ||
+    society.mapLink ||
+    `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address || n.title)}`;
+  return { address, link };
+};
 const shareEvent = (e: BackendEvent, society: ShareSociety) => openWhatsApp(eventShareText(toShareEvent(e, society), society));
 const shareNotice = (n: BackendNotice, society: ShareSociety) =>
-  openWhatsApp(noticeShareText({ title: n.title, date: formatDate(n.published_at ?? n.created_at), body: n.body }, society));
+  openWhatsApp(noticeShareText({ title: n.title, date: formatDate(n.published_at ?? n.created_at), body: n.body, place: noticePlace(n, society) }, society));
 
 /** The copies typed with an event / notice in its other two languages (backend constant.TRANSLATABLE) */
 const EVENT_COPY_FIELDS: CopyField[] = [
@@ -132,33 +158,18 @@ const NOTICE_COPY_FIELDS: CopyField[] = [
   { key: 'body', label: 'Notice', multiline: true, maxLength: 5000 },
 ];
 
-/** A Google Maps link, or "lat, long" coordinates (both accepted in the Location box) */
-const COORDS = /^\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$/;
-
-/**
- * The place's coordinates inside a full Google Maps link (…/place/…/@22.30,73.18,17z, …?q=22.30,73.18,
- * …!3d22.30!4d73.18), so the event gets a pin on the app's map too. Short links (maps.app.goo.gl) hide them: null
- */
-const linkCoords = (link: string): { latitude: number; longitude: number } | null => {
-  const match =
-    link.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) ?? // the place itself
-    link.match(/[?&](?:q|query|ll|destination)=(-?\d+\.\d+)(?:,|%2C)\s*(-?\d+\.\d+)/i) ??
-    link.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/); // the map's centre
-  if (!match) return null;
-  const latitude = Number(match[1]);
-  const longitude = Number(match[2]);
-  return Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 ? { latitude, longitude } : null;
-};
+/** Without its own place an event / notice is at the society: its Venue Address copies would hide the society's */
+const withoutAddressCopies = (copies: ContentCopies): ContentCopies =>
+  Object.fromEntries(Object.entries(copies).map(([lang, copy]) => [lang, { ...copy, venue_address: '' }]));
 
 // ---------- Event form (POST / PUT /user/events) ----------
 
-type EventDraft = Omit<EventBody, 'latitude' | 'longitude' | 'images' | 'category_id' | 'email_members' | 'translations'> & {
+type EventDraft = Omit<EventBody, 'venue_address' | 'map_link' | 'latitude' | 'longitude' | 'images' | 'category_id' | 'email_members' | 'translations'> & {
   category_id: string;
   publish_at: string;
   email_members: boolean;
-  /** The pin (set in the app, or typed as coordinates) */
-  latitude: number | null;
-  longitude: number | null;
+  /** Where it is: the society's location (default) or its own address / map link / pin */
+  place: PlaceDraft;
   translations: ContentCopies;
 };
 
@@ -171,13 +182,10 @@ const emptyEvent = (categoryId: string): EventDraft => ({
   start_time: '',
   end_time: '',
   venue_name: '',
-  venue_address: '',
   organizer_name: '',
   contact_number: '',
   poster_url: null,
-  map_link: '',
-  latitude: null,
-  longitude: null,
+  place: toPlaceDraft({}),
   source_lang: 'en', // the panel is in English; an edit keeps the event's own language
   translations: {},
   action: 'draft',
@@ -194,13 +202,10 @@ const eventToDraft = (e: BackendEvent): EventDraft => ({
   start_time: e.start_time.slice(0, 5),
   end_time: e.end_time?.slice(0, 5) ?? '',
   venue_name: e.venue_name,
-  venue_address: e.venue_address ?? '',
   organizer_name: e.organizer_name ?? '',
   contact_number: e.contact_number ?? '',
   poster_url: e.poster_url,
-  map_link: e.map_link ?? '',
-  latitude: e.latitude,
-  longitude: e.longitude,
+  place: toPlaceDraft(e),
   source_lang: e.source_lang ?? 'en',
   translations: e.translations ?? {},
   // Keep it live / scheduled when it already is; otherwise saving keeps it a draft
@@ -234,22 +239,22 @@ function EventForm({ open, onOpenChange, event }: { open: boolean; onOpenChange:
     if (!draft.start_time) found.start_time = 'Start time is required.';
     if (!draft.venue_name.trim()) found.venue_name = 'Venue is required.';
     if (draft.contact_number && !/^\+?[\d\s-]{7,20}$/.test(draft.contact_number)) found.contact_number = 'Enter a valid phone number.';
-    if (draft.map_link.trim() && !/^https?:\/\/\S+\.\S+/.test(draft.map_link.trim())) found.map_link = 'Paste the full Google Maps link (https://…) or coordinates like 22.3072, 73.1812.';
+    if (placeProblem(draft.place)) found.place = placeProblem(draft.place);
     if (draft.action === 'schedule' && (!draft.publish_at || new Date(draft.publish_at) <= new Date())) found.publish_at = 'Pick a future date and time.';
     setErrors(found);
     if (Object.keys(found).length) return;
 
+    const { place, ...fields } = draft;
     const body: EventBody = {
-      ...draft,
+      ...fields,
       title: draft.title.trim(),
       venue_name: draft.venue_name.trim(),
       category_id: Number(draft.category_id),
       end_date: draft.end_date || null,
       images: event?.images ?? [], // an edit replaces the image list: keep the event's images
-      map_link: draft.map_link.trim(),
-      latitude: draft.latitude,
-      longitude: draft.longitude,
-      translations: cleanCopies(draft.translations, EVENT_COPY_FIELDS, draft.source_lang),
+      // Its own place, or nothing at the society location (the society's is then shown)
+      ...placeBody(place),
+      translations: cleanCopies(place.mode === 'custom' ? draft.translations : withoutAddressCopies(draft.translations), EVENT_COPY_FIELDS, draft.source_lang),
       ...(draft.action === 'schedule' ? { publish_at: new Date(draft.publish_at).toISOString() } : { publish_at: undefined }),
       email_members: draft.action !== 'draft' && draft.email_members,
     };
@@ -302,47 +307,20 @@ function EventForm({ open, onOpenChange, event }: { open: boolean; onOpenChange:
           <Input value={draft.contact_number} onChange={(e) => set('contact_number', e.target.value)} inputMode="tel" />
         </Field>
       </div>
-      <Field label="Venue Address (optional)">
-        <Input value={draft.venue_address} onChange={(e) => set('venue_address', e.target.value)} />
-      </Field>
-      <Field label="Location (Google Maps link or coordinates, optional)" error={errors.map_link}>
-        <Input
-          value={draft.map_link}
-          placeholder="https://maps.app.goo.gl/…  or  22.3072, 73.1812"
-          onChange={(e) => {
-            // Coordinates typed / pasted here become the event's pin; a full Google Maps link is kept and its
-            // coordinates become the pin as well (the app's map shows the place)
-            const coords = e.target.value.match(COORDS);
-            if (coords) {
-              setDraft((d) => ({ ...d, map_link: '', latitude: Number(coords[1]), longitude: Number(coords[2]) }));
-              return;
-            }
-            const pin = /google\.[a-z.]+\/maps|maps\.google\./i.test(e.target.value) ? linkCoords(e.target.value) : null;
-            setDraft((d) => ({ ...d, map_link: e.target.value, ...(pin ?? {}) }));
-          }}
-        />
-        <span className="mt-1 block text-xs text-muted-foreground">
-          Shared with the event on WhatsApp and shown on its map in the app. Without one, the society&apos;s map link (App Settings) is used.
-        </span>
-        {draft.latitude != null && draft.longitude != null ? (
-          <span className="mt-1 inline-flex items-center gap-1 rounded-md bg-[#E6F6EC] px-2 py-1 text-xs text-[#1E8E4E]">
-            <MapPin className="h-3.5 w-3.5" /> Pin: {draft.latitude}, {draft.longitude}
-            <a className="underline" href={`https://www.google.com/maps?q=${draft.latitude},${draft.longitude}`} target="_blank" rel="noreferrer">
-              open
-            </a>
-            <button type="button" aria-label="Remove pin" onClick={() => setDraft((d) => ({ ...d, latitude: null, longitude: null }))}>
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </span>
-        ) : null}
-      </Field>
+      <LocationField value={draft.place} onChange={(place) => set('place', place)} error={errors.place} />
       <Field label="Description">
         <Textarea value={draft.description} onChange={(e) => set('description', e.target.value)} rows={3} />
       </Field>
       <Field label="Poster">
         <FileUpload value={draft.poster_url} onChange={(url) => set('poster_url', url)} accept="image/*" maxMb={10} label="Upload poster" upload={uploadEventImage} />
       </Field>
-      <TranslationInputs source={draft.source_lang} fields={EVENT_COPY_FIELDS} value={draft.translations} onChange={(v) => set('translations', v)} />
+      <TranslationInputs
+        source={draft.source_lang}
+        // At the society location the event has no Venue Address of its own to translate
+        fields={draft.place.mode === 'custom' ? EVENT_COPY_FIELDS : EVENT_COPY_FIELDS.filter((f) => f.key !== 'venue_address')}
+        value={draft.translations}
+        onChange={(v) => set('translations', v)}
+      />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="When">
           <NativeSelect value={draft.action} onChange={(e) => set('action', e.target.value as EventDraft['action'])}>
@@ -430,7 +408,7 @@ function EventsTable({ onCreate }: { onCreate: boolean }) {
             onDelete={() => setDeleting(e)}
             more={[
               { label: 'Share on WhatsApp', icon: MessageCircle, onSelect: () => shareEvent(e, society) },
-              { label: 'Download PDF', icon: FileText, onSelect: () => eventPdf(e) },
+              { label: 'Download PDF', icon: FileText, onSelect: () => eventPdf(e, society) },
               { label: 'Post now', icon: Send, hidden: e.status === 'posted', onSelect: () => setStatus.mutate({ id: e.id, status: 'posted' }) },
               { label: 'Move to draft', icon: EyeOff, hidden: e.status === 'draft', onSelect: () => setStatus.mutate({ id: e.id, status: 'draft' }) },
               { label: 'Cancel event', icon: Ban, hidden: ['cancelled', 'draft'].includes(e.status), destructive: true, onSelect: () => setStatus.mutate({ id: e.id, status: 'cancelled' }) },
@@ -482,7 +460,7 @@ function EventsTable({ onCreate }: { onCreate: boolean }) {
               <Button variant="outline" onClick={() => shareEvent(viewing, society)}>
                 <MessageCircle className="h-4 w-4" /> WhatsApp
               </Button>
-              <Button variant="outline" onClick={() => eventPdf(viewing)}>
+              <Button variant="outline" onClick={() => eventPdf(viewing, society)}>
                 <FileText className="h-4 w-4" /> Download PDF
               </Button>
               <Button
@@ -508,12 +486,14 @@ function EventsTable({ onCreate }: { onCreate: boolean }) {
               items={[
                 ['Date', eventDates(viewing)],
                 ['Time', eventTimes(viewing) || '—'],
-                ['Venue', [viewing.venue_name, viewing.venue_address || society.address].filter(Boolean).join(', ')],
+                ['Venue', [viewing.venue_name, toShareEvent(viewing, society).address].filter(Boolean).join(', ')],
                 [
                   'Location',
                   <a key="loc" href={eventLocation(toShareEvent(viewing, society), society).link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-maroon underline">
                     <MapPin className="h-3.5 w-3.5" />
-                    {viewing.map_link || (viewing.latitude != null ? 'Event pin' : society.mapLink ? 'Society location' : 'Search the venue')}
+                    {eventAtSociety(viewing)
+                      ? 'Society / Temple location'
+                      : viewing.map_link || (viewing.latitude != null ? 'Event pin' : society.mapLink ? 'Society location' : 'Search the venue')}
                   </a>,
                 ],
                 ['Category', viewing.category.name],
@@ -544,9 +524,23 @@ function EventsTable({ onCreate }: { onCreate: boolean }) {
 
 // ---------- Notice form (POST / PUT /user/notices) ----------
 
-type NoticeDraft = NoticeBody & { source_lang: ContentLang; translations: ContentCopies };
+type NoticeDraft = Omit<NoticeBody, 'location_type' | 'venue_address' | 'map_link' | 'latitude' | 'longitude'> & {
+  source_lang: ContentLang;
+  translations: ContentCopies;
+  /** Where it is: the society's location (default for a new notice), another place, or none */
+  place: PlaceDraft;
+};
 // The panel is in English; an edit keeps the notice's own language
-const emptyNotice: NoticeDraft = { title: '', body: '', tag: 'general', action: 'draft', email_members: false, source_lang: 'en', translations: {} };
+const emptyNotice: NoticeDraft = {
+  title: '',
+  body: '',
+  tag: 'general',
+  action: 'draft',
+  email_members: false,
+  source_lang: 'en',
+  translations: {},
+  place: toPlaceDraft({}, 'society'),
+};
 
 function NoticeForm({ open, onOpenChange, notice }: { open: boolean; onOpenChange: (open: boolean) => void; notice?: BackendNotice }) {
   const save = useSaveNotice();
@@ -568,6 +562,7 @@ function NoticeForm({ open, onOpenChange, notice }: { open: boolean; onOpenChang
             event_id: notice.event_id, // an edit keeps the event it is about
             source_lang: notice.source_lang ?? 'en',
             translations: notice.translations ?? {},
+            place: toPlaceDraft(notice, notice.location_type ?? 'none'),
           }
         : { ...emptyNotice, tag: tags.some((t) => t.value === 'general') ? 'general' : (tags[0]?.value ?? 'general') },
     );
@@ -581,10 +576,14 @@ function NoticeForm({ open, onOpenChange, notice }: { open: boolean; onOpenChang
     const found: Record<string, string> = {};
     if (!draft.title.trim()) found.title = 'Title is required.';
     if (!draft.body.trim()) found.body = 'Write the notice text.';
+    if (placeProblem(draft.place)) found.place = placeProblem(draft.place);
     setErrors(found);
     if (Object.keys(found).length) return;
+    const { place, ...fields } = draft;
     const body = {
-      ...draft,
+      ...fields,
+      location_type: place.mode,
+      ...placeBody(place),
       title: draft.title.trim(),
       body: draft.body.trim(),
       email_members: draft.action === 'publish' && draft.email_members,
@@ -627,6 +626,7 @@ function NoticeForm({ open, onOpenChange, notice }: { open: boolean; onOpenChang
         <Textarea value={draft.body} onChange={(e) => set('body', e.target.value)} rows={5} />
       </Field>
       <TranslationInputs source={draft.source_lang} fields={NOTICE_COPY_FIELDS} value={draft.translations} onChange={(v) => set('translations', v)} />
+      <LocationField value={draft.place} onChange={(place) => set('place', place)} allowNone error={errors.place} />
       {/* Only before it is first published: a published notice was already announced */}
       {draft.action === 'publish' && notice?.status !== 'published' ? (
         <EmailShareSwitch checked={!!draft.email_members} onChange={(v) => set('email_members', v)} what="notice" />
@@ -660,6 +660,7 @@ function NoticesTable({ onCreate }: { onCreate: boolean }) {
   const [viewing, setViewing] = useState<BackendNotice | null>(null);
   const [deleting, setDeleting] = useState<BackendNotice | null>(null);
   const society = useShareSociety();
+  const viewingPlace = viewing ? noticePlace(viewing, society) : null;
 
   useEffect(() => {
     if (onCreate) setForm({ open: true });
@@ -767,6 +768,17 @@ function NoticesTable({ onCreate }: { onCreate: boolean }) {
                 ['Category', noticeTagLabel(viewing.tag)],
                 ['Status', <StatusBadge key="s" status={NOTICE_STATUS_LABEL[viewing.status]} />],
                 ['Sent to', viewing.audience === 'selected' ? `${viewing.recipient_count} selected members` : 'All members'],
+                [
+                  'Location',
+                  viewingPlace ? (
+                    <a key="loc" href={viewingPlace.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-maroon underline">
+                      <MapPin className="h-3.5 w-3.5" />
+                      {viewing.location_type === 'society' ? 'Society / Temple location' : viewingPlace.address || 'Open in Google Maps'}
+                    </a>
+                  ) : (
+                    '—'
+                  ),
+                ],
                 ['Created by', viewing.created_by_name || '—'],
               ]}
             />

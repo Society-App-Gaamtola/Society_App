@@ -87,6 +87,8 @@ export type Notice = {
   description: string;
   /** The event the notice is about, if any (its venue and map link go into a shared notice) */
   eventId?: string | null;
+  /** Where the notice is (its own place, or the society's), null = no location */
+  place?: { address: string | null; mapLink: string | null; coords: { latitude: number; longitude: number } | null } | null;
   /** Important / General / Event, or a category the society added (shown as typed) */
   tag: BadgeStatus | (string & {});
   icon: IoniconName;

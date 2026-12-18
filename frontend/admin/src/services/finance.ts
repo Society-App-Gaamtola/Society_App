@@ -281,6 +281,9 @@ export type AppSettings = {
   address: string;
   /** The society's Google Maps link: the default location in shared events without a pin / map link */
   map_link: string;
+  /** The society's (temple's) pin: the map of events / notices at the society location (both or neither) */
+  society_latitude: number | null;
+  society_longitude: number | null;
   /** The app's download link (Play Store), sent with Share App and the family invitations */
   app_share_link: string;
   /** The Gujarati / Hindi names typed for the categories (event: by code; the others by the name itself) */

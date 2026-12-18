@@ -2,6 +2,9 @@
 export default {
     PORT: process.env.PORT || 5020,
     ADMIN_PANEL_URL: process.env.ADMIN_PANEL_URL || "http://localhost:3000",
+    // The mobile app opened in a browser for testing (npx expo start --web; 8082 when 8081 is taken). Allowed by CORS
+    // only outside production. WEB_APP_URLS (comma-separated) changes the list
+    WEB_APP_URLS: (process.env.WEB_APP_URLS || "http://localhost:8081,http://localhost:8082").split(",").map((url) => url.trim()),
     IMAGE_BASE_URL: `${process.env.BASE_URL || "http://localhost:5020"}/uploads/`,
 
     // Values stored in the JWT `role` claim, matching roles.code (users.role_id → roles.id)
@@ -135,6 +138,10 @@ export default {
     // Notice categories are edited in App Settings (DEFAULT_SETTINGS.notice_tags), stored lowercase
     NOTICE_TAG_MAX_LENGTH: 64,
     NOTICE_AUDIENCE: { ALL: "all", SELECTED: "selected" },
+    // Where an event / notice is. society = App Settings' address, map link and pin, read when shown (so a change there
+    // reaches every such item). An event is at the society when it has no address, map link or pin of its own;
+    // a notice says it in notices.location_type (none = no location)
+    LOCATION_TYPE: { NONE: "none", SOCIETY: "society", CUSTOM: "custom" },
     MAX_NOTICE_RECIPIENTS: 500,
 
     // ---------- Events / notices / media: one URL per item for every role (/api/v1/user) ----------
@@ -278,6 +285,10 @@ export default {
         address: "",
         // The society's Google Maps link: the default location in shared events that have no pin / map link of their own
         map_link: "",
+        // The society's (temple's) pin on the map: the map shown for events / notices at the society location
+        // (LOCATION_TYPE.SOCIETY). Both set or both null. A g.co / maps.app.goo.gl link has no coordinates, hence these
+        society_latitude: null,
+        society_longitude: null,
         logo_url: null,
         show_gujarati_name: true,
         executive_min_donation: 10000,

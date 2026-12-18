@@ -11,6 +11,7 @@ import { shareFile } from '../services/receipt';
 import { Ionicons } from '../icons';
 import type { Notice, SocietyEvent } from '../types';
 import { AppHeader, IconCircle, LotusFooter, StatusBadge } from '../components';
+import EventMapCard from '../components/events/EventMapCard';
 import { useLanguage, useT } from '../i18n';
 
 export default function NoticeDetailsScreen() {
@@ -77,6 +78,21 @@ export default function NoticeDetailsScreen() {
             </View>
             <View style={styles.divider} />
             <Text style={styles.desc}>{notice.description}</Text>
+            {notice.place ? (
+              <View style={styles.place}>
+                {notice.place.address && !notice.place.coords ? (
+                  <View style={styles.eventRow}>
+                    <Ionicons name="location-outline" size={14} color={colors.primary} />
+                    <Text style={styles.placeText}>{notice.place.address}</Text>
+                  </View>
+                ) : null}
+                <EventMapCard
+                  coords={notice.place.coords}
+                  venueName={notice.place.address ?? notice.title}
+                  mapLink={notice.place.mapLink}
+                />
+              </View>
+            ) : null}
             {event ? (
               <View style={styles.eventRow}>
                 <Ionicons name="location-outline" size={14} color={colors.primary} />
@@ -134,6 +150,8 @@ const styles = themedStyles(() => ({
   footer: { marginTop: 'auto' },
   eventRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12 },
   eventText: { flex: 1, fontFamily: fonts.medium, fontSize: 13, color: colors.primary },
+  place: { gap: 10, marginTop: 14 },
+  placeText: { flex: 1, fontFamily: fonts.regular, fontSize: 13, lineHeight: 19, color: colors.textDark },
   shareRow: { flexDirection: 'row', gap: 10, marginTop: 14 },
   whatsapp: { flex: 1, height: 46, borderRadius: 10, backgroundColor: colors.whatsapp, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   whatsappText: { fontFamily: fonts.semiBold, fontSize: 14, color: colors.white },

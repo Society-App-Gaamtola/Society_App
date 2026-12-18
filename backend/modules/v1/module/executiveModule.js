@@ -12,7 +12,7 @@ import { saveTranslations } from "../../../config/translator.js";
 // Listing / details are NOT here: everyone uses GET /user/events and /user/notices (mine / status for executives)
 const {
     EVENT_STATUS, NOTICE_STATUS, MEDIA_STATUS, EVENT_ACTIONS, NOTICE_ACTIONS, REVIEW_ACTIONS,
-    NOTICE_AUDIENCE, DB_ERROR, EVENT_PLAN_STATUS,
+    NOTICE_AUDIENCE, DB_ERROR, EVENT_PLAN_STATUS, LOCATION_TYPE,
 } = constant;
 const { routeId } = common;
 
@@ -168,8 +168,25 @@ const saveNoticeRows = (data, recipientIds, existingId, user_id, translations) =
     return id;
 });
 
+// A notice's place (notices.location_type + a custom place's fields). Only a custom one keeps its address / link / pin;
+// left out = none on a new notice (older apps), unchanged on an edit. null = a custom place with nothing in it
+const noticePlace = ({ location_type, venue_address, map_link, latitude, longitude }, existingId) => {
+    if (!location_type) return existingId ? {} : { location_type: LOCATION_TYPE.NONE };
+    const custom = location_type === LOCATION_TYPE.CUSTOM;
+    const place = {
+        location_type,
+        venue_address: (custom && venue_address) || null,
+        map_link: (custom && map_link) || null,
+        latitude: custom ? latitude ?? null : null,
+        longitude: custom ? longitude ?? null : null,
+    };
+    return custom && !place.venue_address && !place.map_link && place.latitude == null ? null : place;
+};
+
 const saveNotice = async (request, res, existingId = null) => {
     const { title, body, tag, event_id, audience, recipient_ids, action, publish_at, email_members, source_lang, translations } = request.body;
+    const place = noticePlace(request.body, existingId);
+    if (!place) return middleware.sendError(res, "rest_notice_location_required");
     // The category must be one of App Settings' notice_tags; none sent = the first one
     const { notice_tags } = await common.getSettings();
     const noticeTag = tag ?? notice_tags[0];
@@ -187,6 +204,7 @@ const saveNotice = async (request, res, existingId = null) => {
         // A future time = scheduled: the notice board shows it from then on
         published_at: publishing ? (publish_at ?? new Date()) : null,
         ...sourceLangField(source_lang, existingId),
+        ...place,
     };
 
     const id = await saveNoticeRows(data, recipient_ids ?? [], existingId, request.loginUser.id, translations);

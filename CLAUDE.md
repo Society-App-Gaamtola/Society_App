@@ -19,14 +19,16 @@ project without scanning every folder. Keep it up to date when you add an API, a
      (and the app's `src/i18n`) and is looked up with `common.translate()` / `t()`. Categories use the key `category_<code>`.
    - **Content typed by people** (event `title` / `description` / `venue_name` / `venue_address`, notice `title` /
      `body`: `constant.TRANSLATABLE`) is stored once in its own table, as typed.
-   - It is typed in the creator's app language, saved as `events.source_lang` / `notices.source_lang` (en | hi | gu;
-     sent as `source_lang`, left out = `en` on a new item, unchanged on an edit). Its copies in the **other two**
-     languages go in **`content_translations`** (one row per item × language × field). There is **no automatic
-     translation** (Google Translate was removed on 2026-11-17): the creator types them in the event / notice form
-     (app: Gujarati → English & Hindi, Hindi → English & Gujarati, English → Gujarati & Hindi; the panel creates in
-     English, and an edit uses the item's own `source_lang`), sent as `translations: { en: {…}, gu: {…}, hi: {…} }`,
-     saved by `translator.saveTranslations` in the same transaction (a copy in the item's own language is ignored).
-     A language with no row shows the original text. The members' email uses the English copy (`copyColumn`).
+   - Its language is `events.source_lang` / `notices.source_lang` (en | hi | gu; sent as `source_lang`, left out =
+     `en` on a new item, unchanged on an edit). Today it is always **English**: the app's Create Event and Post Notice
+     forms are always in English whatever the app language (`EnglishOnly` in `src/i18n`, 2026-12-11, client's
+     choice), and the panel is in English. Its copies in the **other two** languages (so Gujarati and Hindi) go in
+     **`content_translations`** (one row per item × language × field). There is **no automatic translation** (Google
+     Translate was removed on 2026-11-17): the creator types them in the form's "ગુજરાતી & हिन्दी (optional)" box
+     (`TranslationFields` / `TranslationInputs`, which show the two languages other than `source_lang`), sent as
+     `translations: { gu: {…}, hi: {…} }`, saved by `translator.saveTranslations` in the same transaction (a copy in
+     the item's own language is ignored). A language with no row shows the original text. The members' email uses the
+     English copy (`copyColumn`), for an item ever typed in another language.
    - Never add `title_gu` / `name_hi`-style columns. To translate a new kind of content, add it to `TRANSLATABLE` and use
      `translatedColumns()` / `translationJoin()` in its list query.
    - One exception: the society's Gujarati name is the setting `society_name_gu` (App Settings → General). There is one
@@ -56,6 +58,9 @@ project without scanning every folder. Keep it up to date when you add an API, a
    - Never translate data from the database (event titles, names).
    - Dates come from `formatDate` / `timeAgo` in the app language. `setAppLanguage()` (picker, Settings, Profile →
      Language) switches the whole app live, and `usePagedList` reloads in the new language.
+   - **Exception: Create Event and Post Notice are always in English** (`<EnglishOnly>` around the screen: `useT()`
+     inside returns English, shared components included; categories load with `getEventCategories('en')`, dates with
+     `formatDate(d, t)`). The event / notice is typed in English there, with its Gujarati / Hindi copies below.
    - Every screen wraps its text in `t()` and every line has its Gujarati / Hindi copy (checked 2026-11-23). To find
      text without a line, scan the `t('…')` calls and the shared components' text props against `translations.ts`.
    - The society's names, notice categories and social links come from `services/appInfo.ts` (`useAppInfo()` in
@@ -89,7 +94,20 @@ project without scanning every folder. Keep it up to date when you add an API, a
 cd backend; npm run dev            # nodemon, http://localhost:5020/api/v1 (uses the LIVE Neon database)
 cd frontend\mobile; npx expo start -c   # the app's .env must point at http://<PC Wi-Fi IP>:5020/api/v1
 cd frontend\admin; npm run dev     # http://localhost:3000 (needs the backend running)
+cd frontend\mobile; npx expo start --web   # the app in a browser, testing only (needs the local backend)
+cd frontend\mobile; npm run tunnel         # Expo Go from any network (expo start --tunnel: a public *.on.expo.app link)
 ```
+
+- **Expo Go on another Wi-Fi / mobile data** (`npm run tunnel`, checked 2026-12-16): the phone loads the app through
+  Expo's public tunnel instead of the PC's Wi-Fi IP. The app's API calls still go to `EXPO_PUBLIC_API_URL` (`.env`:
+  Render), which works from anywhere; a `http://<PC Wi-Fi IP>:5020` backend URL only works on the same Wi-Fi. Changes
+  made on the local backend reach such a phone only after Render is redeployed.
+
+- **The app in a browser** (`expo start --web`, added 2026-12-16): talks to `http://localhost:5020/api/v1`
+  (`EXPO_PUBLIC_WEB_API_URL` changes it) with the local `API_KEY` (`EXPO_PUBLIC_WEB_API_KEY` in the app's `.env`; the
+  `EXPO_PUBLIC_API_KEY` there is Render's), whose CORS allows `constant.WEB_APP_URLS` (localhost 8081 / 8082) outside
+  production only. `metro.config.js` leaves `react-native-maps` out of the web build (EventMapCard shows only its
+  button), and `services/session.ts` keeps the login in browser storage instead of Secure Store. No push there.
 
 - **There is no local database (removed 2026-11-19).** The only database is the live **Neon PostgreSQL 18**
   (project `society-app`, branch `production`, region AWS Singapore, free plan, database `neondb`, time zone
@@ -369,7 +387,7 @@ Media/photo fields go through `common.mediaUrl()` (a Cloudinary link stays as it
 | --- | --- |
 | Users | `roles` (1 super_admin, 2 executive, 3 member, 4 guest), `users`, `user_profiles` (1 per user, + the notify_events / notify_notices / notify_payments switches), `user_devices` (login sessions), `otp_codes`, `declaration_acceptances` |
 | Access | `modules` (events, notices, donations, media, transactions, settings), `executive_permissions` (per user × module: can_view/create/edit/approve) |
-| Content | `event_categories` (code, English `name`, color, sort_order), `events` (+ `latitude`/`longitude` pin), `event_images` (several images per event, `sort_order`), `event_volunteers`, `future_event_plans`, `notices`, `notice_recipients`, `media_items` |
+| Content | `event_categories` (code, English `name`, color, sort_order), `events` (+ `latitude`/`longitude` pin), `event_images` (several images per event, `sort_order`), `event_volunteers`, `future_event_plans`, `notices` (+ `location_type`, own place), `notice_recipients`, `media_items` |
 | Notifications | `notifications`, `notification_recipients` (per user/device, FCM status) |
 | Money | `donations` (+ `donor_name` for non-members, `donated_on`, `proof_url`, `verified_by`), `payments` (gateway), `executive_applications`, `society_transactions` (cash book; `paid` rows = expenses with `category`, `paid_to`, `status`, `bill_url`, `verified_by`), `upi_settings`, `generated_reports` |
 | Family / Ads | `family_members` (a member's family: name, relation, date_of_birth, mobile, `invited_at`; RFP 5A, 2026-11-30), `ad_campaigns` (Home banner: title, sponsor_name, image_url, link_url, start / end date, status active\|paused, sort_order, views, clicks) |
@@ -517,7 +535,7 @@ super_admin) unless the row says **executives** (super_admin + executive) or **s
 | GET `/event-categories` | – | `{ categories: [{ id, code, name (translated), color }] }` |
 | GET `/notices` | `page, limit, search, tag (one of App Settings' notice_tags, lowercase), from_date, to_date`. Executive / Super Admin only: `mine=true`, `manage=true` (every status), `status` (draft\|published) | `{ notices, pagination }`. Without `mine` / `status`: the notice board. With them: the executive view |
 | GET `/notices/:id` | – | `{ notice }`. The owner and the Super Admin get any status with `recipient_ids`; others what the notice board shows them (code 0 `rest_notice_not_found`) |
-| POST `/notices` | **executives**. `title, body, tag?, event_id?, audience? (all\|selected), recipient_ids (selected), action (draft\|publish), publish_at? (future = scheduled), email_members?` (Publish and Share, below), `translations? { gu: { title, body }, hi: … }`. `tag` must be one of `notice_tags` (left out = the first), else `rest_notice_tag_invalid` | `{ notice }` |
+| POST `/notices` | **executives**. `title, body, tag?, event_id?, audience? (all\|selected), recipient_ids (selected), action (draft\|publish), publish_at? (future = scheduled), email_members?` (Publish and Share, below), `translations? { gu: { title, body }, hi: … }`, `location_type? (none\|society\|custom; left out = none on create, unchanged on edit), venue_address?, map_link?, latitude? + longitude?` (custom only; custom with none of them → `rest_notice_location_required`). `tag` must be one of `notice_tags` (left out = the first), else `rest_notice_tag_invalid` | `{ notice }` (notices also return `location_type, venue_address, map_link, latitude, longitude`) |
 | PUT `/notices/:id` | **executives** (owner or Super Admin). The same body as POST (full replace; the recipient list is replaced) | `{ notice }` |
 | DELETE `/notices/:id` | **executives** (owner or Super Admin). Soft delete | – |
 | PUT `/notices/:id/status` | **executives** + Notices permission (owner or Super Admin). `status`: `published` \| `draft` | `{ notice }`. Published = live now (announced) |
@@ -534,7 +552,7 @@ super_admin) unless the row says **executives** (super_admin + executive) or **s
 | GET `/notification-settings` | – | `{ settings: { events, notices, payments } }` (the app's Settings → Notifications; all on by default) |
 | PUT `/notification-settings` | only the switches that change: `events, notices, payments` (booleans) | same as GET. A type switched off is no longer delivered to this user (`user_profiles.notify_*`, applied in `common.sendNotification`); `general` always is |
 | GET `/members` | `page, limit, search (name / member code), role (super_admin\|executive\|member)` | `{ members: [{ id, name, member_code, role, photo_url, mobile, email }], pagination }`. Only completed, active members with `directory_visible`. `mobile` / `email` are null unless the member allows it (`mobile_visible` / `email_visible`), it's the viewer, or the viewer is in `CONTACT_VISIBLE_ROLES` |
-| GET `/app-info` | – | `{ society_name, society_name_gu, show_gujarati_name, notice_tags, contact_email, phone, address, map_link, app_share_link, logo_url, social_links: [{ network (facebook\|instagram\|x\|youtube\|whatsapp = the WhatsApp Community invite link), url }] }`. Only filled links, in `SOCIAL_NETWORKS` order (App Settings → Social Networking); the app's side menu shows them |
+| GET `/app-info` | – | `{ society_name, society_name_gu, show_gujarati_name, notice_tags, contact_email, phone, address, map_link, society_latitude, society_longitude, app_share_link, logo_url, social_links: [{ network (facebook\|instagram\|x\|youtube\|whatsapp = the WhatsApp Community invite link), url }] }`. Only filled links, in `SOCIAL_NETWORKS` order (App Settings → Social Networking); the app's side menu shows them |
 | GET `/event-plans` | **executives** + Events permission. `page, limit, status (idea\|planning\|approved\|dropped\|converted), search` | `{ plans: [{ id, title, notes, tentative_date, status, created_by, created_by_name, created_at, can_edit (own or Super Admin) }], pagination }`. One shared board (`future_event_plans`), soonest date first |
 | POST `/event-plans`, PUT `/event-plans/:id` | **executives** + Events permission (edit: owner or Super Admin). `title, notes?, tentative_date?, status` | `{ plan }` |
 | DELETE `/event-plans/:id` | **executives** + Events permission (owner or Super Admin). Soft delete | – |
@@ -561,10 +579,23 @@ Item shapes:
   Ordering: upcoming/ongoing first (soonest first), then finished (newest first).
 - **notice**: `{ id, title, body, tag, event_id, published_at }`. A `selected`-audience notice is only shown to its
   recipients and its creator.
-- **event** `venue_address`: an event without its own address gets App Settings' `address` (the society's), read at
-  that moment, so a change in App Settings shows on every such event (app, panel view / PDF / WhatsApp, the event
-  email). Nothing is copied into `events`: the edit lists (`mine` / `manage`, original text) return the stored value
-  (null), so saving an edit never stores the society address. An event with its own typed address keeps it.
+- **Location: the society / temple's by default** (2026-12-16, client review). `constant.LOCATION_TYPE` = none |
+  society | custom. An **event** is at the society when it has no address, map link or pin of its own (SQL
+  `EVENT_AT_SOCIETY` in userModule, on the stored address, not a typed copy); a **notice** says it in
+  `notices.location_type` (+ its own `venue_address`, `map_link`, `latitude`, `longitude` when custom; old notices
+  = none). At the society, the read APIs fill App Settings' `address` and pin (`society_latitude` / `society_longitude`)
+  at that moment (`societyPlace()`), so a change in App Settings shows on every such item. Nothing is copied: the
+  edit lists (`mine` / `manage`, original text) return the stored values (null). The map link isn't filled (the apps
+  fall back to App Settings' `map_link`). An event with only its own pin no longer gets the society address.
+  - Forms: "Society / Temple location" (default; shows the society address + View on map), "Another place" (address,
+    Google Maps link or coordinates, "Use my current location"), and for notices "No location". App:
+    `components/form/LocationPicker.tsx` (Create Event, Post Notice; `toPlace` / `placeError` / `placeFields`).
+    Panel: `components/LocationField.tsx` (event and notice forms), helpers in `lib/location.ts`. At the society the
+    event's Venue Address copies are cleared (`withoutAddressCopies`), so they can't hide the society's address.
+  - App Settings → General → **Society Location Pin** (`SocietyPinField`: a full Google Maps link with the place, "lat,
+    long", or the browser's location). The Society Map Link (`g.co/kgs/…`) has no coordinates, so without the pin the
+    app shows only "Open in Google Maps". Notice Details shows the notice's place (EventMapCard); its WhatsApp text has
+    the place too (app `noticeShareText`, panel `noticePlace()`).
 - **event** also has `organizer_name`, `contact_number`, `latitude`, `longitude` (numbers or null) and `images` (array of links, in order; the first is the cover when no poster was sent).
 - **media**: `{ id, media_type, media_url, thumbnail_url, caption, status, rejection_reason, event_id, created_at, uploaded_by_name, is_mine (0/1), category: { id, name, color } }`
 
@@ -696,7 +727,7 @@ Routes: the Super Admin, or an executive with that permission section (`requireP
 | GET `/finance` | `from_date?, to_date?` | `{ totals: { donations, expenses, balance, transactions, donation_trend, expense_trend }, monthly, recent (5 transactions) }` (the Financial Overview) |
 | GET `/reports/data/:type` | `summary\|donation\|expense\|category\|monthly\|custom` + `from_date, to_date, category, mode, page, limit` | `{ rows, pagination }`. Lists are paged; summary / category / monthly are totals added up by the database |
 | GET `/reports`, POST `/reports`, DELETE `/reports/:id` | POST: `report_type, from_date?, to_date?, category?, mode?` | the "Generated Reports" history (`generated_reports`). The panel builds the file in the browser |
-| GET `/settings` | – | `{ settings: { society_name, society_name_gu, contact_email, phone, address, map_link, logo_url, show_gujarati_name, executive_min_donation, allow_registration, allow_uploads, require_media_approval, event_notifications, notify_new_member, notify_donation, notify_executive_request, notify_media_upload, notify_expense, donation_purposes, expense_categories, notice_tags (lowercase), social_links: { facebook, instagram, x, youtube, whatsapp }, last_backup_at }, event_categories, upi }` |
+| GET `/settings` | – | `{ settings: { society_name, society_name_gu, contact_email, phone, address, map_link, society_latitude, society_longitude (the temple's pin; PUT both or neither), logo_url, show_gujarati_name, executive_min_donation, allow_registration, allow_uploads, require_media_approval, event_notifications, notify_new_member, notify_donation, notify_executive_request, notify_media_upload, notify_expense, donation_purposes, expense_categories, notice_tags (lowercase), social_links: { facebook, instagram, x, youtube, whatsapp }, last_backup_at }, event_categories, upi }` |
 | GET `/ads` | `page, limit, search (title / sponsor), status (active\|paused\|live\|scheduled\|ended), sort (start\|end\|views\|clicks), order` | `{ ads: [{ id, title, sponsor_name, image_url, link_url, start_date, end_date, status, state (live\|scheduled\|ended\|paused), sort_order, views, clicks, created_at, updated_at }], counts: { all, active, paused, live, scheduled, ended } (with the search), pagination }`. **superAdmin** only (Ads Campaigns) |
 | POST `/ads`, PUT `/ads/:id` | `title, sponsor_name?, image_url (Cloudinary `ads/<yyyy>/<mm>`, else `rest_invalid_media_folder`), link_url?, start_date, end_date (>= start), status (default active), sort_order (0 first)` | `{ ad }` |
 | PUT `/ads/:id/status`, DELETE `/ads/:id` | `status`: active \| paused / – (soft delete) | `{ ad }` / – |
@@ -715,6 +746,13 @@ Money rules:
   the panel; the donor is notified and the receipt appears in My Donations. Until the UTR comes, the dashboard's pending
   count and Recent Activities leave the donation out (`UNPAID_DONATION_SQL` in adminModule) and the panel shows it as
   "Awaiting UTR" (`isAwaitingUtr`).
+- **Donate screen is one page** (2026-12-16, client review): purpose + amount, then right below them the three ways to
+  pay, **UPI App**, **QR Code** or **Cash at Office** (saved as pending; the treasurer verifies it once paid). Picking a
+  UPI way saves the donation (above); changing the amount / purpose closes the payment again. After "I've Paid –
+  Submit" (or "Confirm Cash Donation") a loader covers the screen, then a full-screen "payment done" animation with
+  the thank-you (`components/donate/PaymentSuccess`, like a UPI app's; React Native `Animated`, no library; held
+  `DONATION_SUCCESS_MS` in config, a tap skips it). It fades away to leave only the donor's **Payment History**
+  (`GET /user/donations`, loaded meanwhile; the shared `components/donate/DonationCard`) + Make Another Donation.
 - Payment modes: the panel filters by `upi | cash | bank | cheque`; a donation's UPI covers `upi_app` and `upi_qr`
   (`DONATION_METHODS_BY_MODE`).
 
