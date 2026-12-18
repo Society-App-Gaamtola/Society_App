@@ -1,0 +1,37 @@
+# What EAS Build uploads (from the repo root). When this file exists EAS ignores every .gitignore,
+# so the mobile app's ignore rules are repeated here. Only frontend/mobile is needed for the app build.
+
+# Not part of the mobile app
+/backend/
+/frontend/admin/
+/.claude/
+
+# Secrets and per-machine settings (the build gets EXPO_PUBLIC_* from eas.json and EAS environments)
+.env
+.env.*
+!.env.example
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.pem
+
+# Dependencies and generated files
+node_modules/
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+.kotlin/
+*.orig.*
+.metro-health-check*
+*.tsbuildinfo
+/frontend/mobile/ios/
+/frontend/mobile/android/
+
+# Logs and OS files
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+.DS_Store
