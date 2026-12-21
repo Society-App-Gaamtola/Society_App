@@ -193,6 +193,7 @@ export default {
     DONATION_METHODS: { GATEWAY: "gateway", UPI_APP: "upi_app", UPI_QR: "upi_qr", CASH: "cash", BANK: "bank", CHEQUE: "cheque" },
     // What the panel can enter (UPI done outside the app = upi_app)
     ADMIN_DONATION_METHODS: ["upi_app", "upi_qr", "cash", "bank", "cheque"],
+    // The app offers UPI only (cash was removed 2026-12-21); cash stays accepted for the older app builds that still show it
     MEMBER_DONATION_METHODS: ["upi_app", "upi_qr", "cash"],
     // Paid outside the app and confirmed with the 12-digit UPI transaction ID (UTR)
     UPI_METHODS: ["upi_app", "upi_qr"],
@@ -368,6 +369,11 @@ export default {
     PUSH_CHANNEL_ID: "default", // the Android channel the app creates (services/push.ts)
 
     // ---------- Cron jobs (node-cron syntax) ----------
+    // Every 5 minutes the server calls its own public /health: Render's free plan stops a server that gets no request
+    // for 15 minutes. Render sets RENDER_EXTERNAL_URL itself; without it (this PC) there is no ping
+    KEEP_AWAKE_URL: process.env.RENDER_EXTERNAL_URL ? `${process.env.RENDER_EXTERNAL_URL}/health` : null,
+    KEEP_AWAKE_SCHEDULE: "*/5 * * * *",
+    KEEP_AWAKE_TIMEOUT_MS: 30000,
     // Every day at midnight
     OTP_CLEANUP_SCHEDULE: "0 0 * * *",
     // Every day at midnight (and once when the server starts): scheduled events whose publish time has passed are

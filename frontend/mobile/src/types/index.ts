@@ -117,8 +117,8 @@ export type AppNotification = {
   event?: { date: string; time: string; venue: string };
 };
 
-/** How a member pays in the app: UPI (UPI app or QR code) or cash at the office. There is no card / net banking. */
-export type DonationMethod = 'UPI App' | 'QR Code' | 'Cash';
+/** How a member pays in the app: UPI only (UPI app or QR code). There is no cash, card or net banking. */
+export type DonationMethod = 'UPI App' | 'QR Code';
 
 export type MyDonation = {
   id: string;
@@ -134,8 +134,8 @@ export type MyDonation = {
    */
   status: 'Successful' | 'Pending' | 'Failed' | 'Awaiting payment';
   icon: McIconName;
-  /** The panel can also enter a member's bank transfer or cheque */
-  method: DonationMethod | 'Bank Transfer' | 'Cheque';
+  /** The society can also enter a member's cash, bank transfer or cheque */
+  method: DonationMethod | 'Cash' | 'Bank Transfer' | 'Cheque';
   /** UPI transaction ID (UTR) or receipt number. */
   reference?: string;
 };

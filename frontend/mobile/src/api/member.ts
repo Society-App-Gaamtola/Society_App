@@ -63,10 +63,10 @@ export const getMembers = (page: number, filters: { search?: string; role?: ApiR
 
 // ---------- Donations ----------
 
-/** upi_app / upi_qr / cash from the app; bank / cheque only when the panel enters them */
+/** upi_app / upi_qr from the app; cash / bank / cheque only when the society enters them */
 export type ApiDonationMethod = 'upi_app' | 'upi_qr' | 'cash' | 'bank' | 'cheque';
 export type ApiDonationStatus = 'pending' | 'success' | 'failed' | 'cancelled' | 'rejected';
-type MemberMethod = 'upi_app' | 'upi_qr' | 'cash';
+type MemberMethod = 'upi_app' | 'upi_qr';
 
 export type ApiDonation = {
   id: number;
@@ -114,7 +114,6 @@ export const donationPurposeIcon = (purpose: DonationPurpose): McIconName => PUR
 export const METHOD_TO_API: Record<DonationMethod, MemberMethod> = {
   'UPI App': 'upi_app',
   'QR Code': 'upi_qr',
-  Cash: 'cash',
 };
 const METHOD_LABEL: Record<ApiDonationMethod, MyDonation['method']> = {
   upi_app: 'UPI App',

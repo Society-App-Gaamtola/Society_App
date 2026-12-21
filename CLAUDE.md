@@ -170,6 +170,7 @@ backend/
     cron.js                    every 24 hours (midnight) + once on start: OTP cleanup; scheduled events →
                                posted, then common.notifyNewContent() (new event / notice notifications);
                                1 AM: read notifications older than NOTIFICATION_READ_KEEP_DAYS (30) deleted;
+                               every 5 minutes on Render: pingHealth() calls its own public /health (keep awake);
                                1:30 AM: members' UPI donations still without a UTR after
                                DONATION_UNPAID_KEEP_HOURS (48) soft-deleted (never paid)
   middleware/middleware.js     checkApi, decryption, tokenMiddleware, allowedRoles, validateJoi,
@@ -213,7 +214,9 @@ backend/
 
 Before all of this: `app.set("trust proxy", 1)` (Render's proxy) and `GET /health` → `{ status: "ok", uptime_seconds }`
 (no api-key, no token, no rate limit, **never a database query**). It is the wake-up / keep-awake route for Render's
-health check and an uptime monitor (a ping every 10 minutes keeps the free plan awake; Neon can still sleep).
+health check and an uptime monitor. **Keep awake** (2026-12-21): `cron.pingHealth` calls it every 5 minutes
+(`KEEP_AWAKE_SCHEDULE`) at `RENDER_EXTERNAL_URL`, which Render sets itself, so nothing runs on this PC; Neon can still
+sleep. It can't wake a server that is already stopped: only an outside monitor (e.g. UptimeRobot) can.
 
 **Rate limits** on the public auth routes (`middleware.authLimits`, `express-rate-limit`, settings in
 `constant.RATE_LIMITS`). The counts are in the server's memory, never the database, and a refused request stops
@@ -746,10 +749,10 @@ Money rules:
   the panel; the donor is notified and the receipt appears in My Donations. Until the UTR comes, the dashboard's pending
   count and Recent Activities leave the donation out (`UNPAID_DONATION_SQL` in adminModule) and the panel shows it as
   "Awaiting UTR" (`isAwaitingUtr`).
-- **Donate screen is one page** (2026-12-16, client review): purpose + amount, then right below them the three ways to
-  pay, **UPI App**, **QR Code** or **Cash at Office** (saved as pending; the treasurer verifies it once paid). Picking a
-  UPI way saves the donation (above); changing the amount / purpose closes the payment again. After "I've Paid –
-  Submit" (or "Confirm Cash Donation") a loader covers the screen, then a full-screen "payment done" animation with
+- **Donate screen is one page** (2026-12-16, client review): purpose + amount, then right below them the two ways to
+  pay, **UPI App** or **QR Code** (Cash at Office was removed on 2026-12-21; the API still accepts `cash` for older app
+  builds, and the panel / executives still enter cash donations). Picking one saves the donation (above); changing the amount / purpose closes the payment again. After "I've Paid –
+  Submit" a loader covers the screen, then a full-screen "payment done" animation with
   the thank-you (`components/donate/PaymentSuccess`, like a UPI app's; React Native `Animated`, no library; held
   `DONATION_SUCCESS_MS` in config, a tap skips it). It fades away to leave only the donor's **Payment History**
   (`GET /user/donations`, loaded meanwhile; the shared `components/donate/DonationCard`) + Make Another Donation.
@@ -805,7 +808,7 @@ Notice flow:
 ## Not built yet (planned)
 
 - SMS / WhatsApp API alerts (push is built, 2026-11-30; Android needs the Firebase setup above). There is **no payment gateway**: the app takes
-  UPI (UPI app / QR code) and cash only; card and net banking were removed from the app on 2026-11-26 (the `payments`
+  UPI (UPI app / QR code) only; card and net banking were removed from the app on 2026-11-26 (the `payments`
   table and the `gateway` method value stay unused).
 - RFP items not started: admin theme panel, admin 2FA, admin audit trail / login history. Built on 2026-11-30: Ads
   Campaigns (panel + Home banner), family members (5A, My Family + Send Request + Share App), push notifications.

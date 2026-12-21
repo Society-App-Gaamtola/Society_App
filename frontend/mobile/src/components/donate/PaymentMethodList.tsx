@@ -9,13 +9,12 @@ import { useT } from '../../i18n';
 export const PAYMENT_METHODS: { method: DonationMethod; icon: McIconName; hint: string }[] = [
   { method: 'UPI App', icon: 'cellphone-check', hint: 'Google Pay, PhonePe, Paytm, BHIM' },
   { method: 'QR Code', icon: 'qrcode-scan', hint: 'Scan with any UPI app' },
-  { method: 'Cash', icon: 'cash-multiple', hint: 'Pay at the Mandal office' },
 ];
 
 /** selected: null until the donor picks one */
 type Props = { selected: DonationMethod | null; onSelect: (method: DonationMethod) => void };
 
-/** Radio list of the ways to pay: UPI app, QR code or cash at the office. */
+/** Radio list of the ways to pay: UPI app or QR code. */
 export default function PaymentMethodList({ selected, onSelect }: Props) {
   const t = useT();
   return (
@@ -34,7 +33,7 @@ export default function PaymentMethodList({ selected, onSelect }: Props) {
               <MaterialCommunityIcons name={icon} size={22} color={colors.primary} />
             </IconCircle>
             <View style={styles.text}>
-              <Text style={styles.label}>{t(method === 'Cash' ? 'Cash at Office' : method)}</Text>
+              <Text style={styles.label}>{t(method)}</Text>
               <Text style={styles.hint}>{t(hint)}</Text>
             </View>
             <Ionicons name={active ? 'radio-button-on' : 'radio-button-off'} size={22} color={active ? colors.primary : colors.mutedIcon} />

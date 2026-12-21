@@ -29,9 +29,6 @@ const STEPS = ['Amount', 'Payment', 'Receipt'];
 /** Until App Settings' purposes arrive (GET /user/donation-settings → purposes) */
 const FALLBACK_PURPOSES: DonationPurpose[] = ['General Fund', 'Other'];
 
-/** Methods paid outside the app, confirmed by entering the UPI transaction ID. */
-const UPI_WAYS: DonationMethod[] = ['UPI App', 'QR Code'];
-
 /** The UPI donation saved before paying: its id (receipt number DON042) goes in the UPI note */
 type UpiDraft = { id: number; amount: number; purpose: string };
 /** A saved, still unpaid UPI donation reopened from My Donations or the Payment History (Finish Payment) */
@@ -78,8 +75,7 @@ function UpiSafetyNotice({ upiId }: { upiId?: string }) {
   );
 }
 
-// Donate, on one screen: choose purpose and amount, then right below them how to pay (UPI app, QR code or cash at the
-// office). Cash is saved as pending when confirmed, and the treasurer verifies it once paid at the office.
+// Donate, on one screen: choose purpose and amount, then right below them how to pay (UPI app or QR code).
 // Picking a UPI way saves the donation first ("pending", POST /user/donations) so its receipt number (DON042) goes in the UPI
 // note and shows on the society's bank statement. The QR / UPI link is built here from the society's UPI ID (App
 // Settings in the panel) with the chosen amount. After paying, the donor sends the 12-digit UTR and, if they want, a
@@ -123,7 +119,6 @@ export default function DonateScreen() {
   }, [purposes, purpose, draft]);
 
   const amount = custom ? Number(custom) : (preset ?? 0);
-  const isUpi = !!method && UPI_WAYS.includes(method);
   // The saved donation still matches what is on screen
   const draftReady = !!draft && draft.amount === amount && draft.purpose === purpose;
   const donationNo = draftReady ? receiptNo(String(draft.id)) : undefined;
@@ -200,8 +195,8 @@ export default function DonateScreen() {
     }
   };
   useEffect(() => {
-    if (method && isUpi && upi && !draftReady && !creating && !createError) startUpiDonation(method);
-  }, [method, isUpi, upi, draftReady, creating, createError]);
+    if (method && upi && !draftReady && !creating && !createError) startUpiDonation(method);
+  }, [method, upi, draftReady, creating, createError]);
 
   const loadHistory = async () => {
     setHistoryError(null);
@@ -267,20 +262,6 @@ export default function DonateScreen() {
     setHistory(null);
     loadHistory();
     scrollToTop();
-  };
-
-  // Cash: paid at the office later, saved now as pending (the same loader, then the thank-you)
-  const recordCash = async () => {
-    if (saving) return;
-    setSaving(true);
-    try {
-      const { data } = await createDonation({ amount, purpose, method: 'cash' });
-      showReceipt(toMyDonation(data.donation));
-    } catch (e) {
-      Alert.alert(t('Could not save the donation'), e instanceof Error ? e.message : t('Please try again.'));
-    } finally {
-      setSaving(false);
-    }
   };
 
   const startAgain = () => {
@@ -356,19 +337,11 @@ export default function DonateScreen() {
                   </IconCircle>
                   <View style={common.flex}>
                     <Text style={styles.summaryAmount}>{formatINR(amount)}</Text>
-                    <Text style={styles.summaryPurpose}>{isUpi && donationNo ? `${t(purpose)} · ${donationNo}` : t(purpose)}</Text>
+                    <Text style={styles.summaryPurpose}>{donationNo ? `${t(purpose)} · ${donationNo}` : t(purpose)}</Text>
                   </View>
                 </View>
 
-                {!isUpi ? (
-                  <>
-                    <InfoBox
-                      icon="business-outline"
-                      text="Pay at the Mandal office (7:00 PM – 9:00 PM). The treasurer will verify it and your receipt will appear in My Donations."
-                    />
-                    <PrimaryButton title={t('Confirm {amount} Cash Donation', { amount: formatINR(amount) })} icon="cash-outline" onPress={recordCash} loading={saving} />
-                  </>
-                ) : !upi ? (
+                {!upi ? (
                   <>
                     {method === 'QR Code' ? <UpiQrCard amount={amount} url={null} upi={upi} /> : null}
                     <InfoBox icon="information-circle-outline" text="UPI opens once the admin adds the society's UPI ID." />

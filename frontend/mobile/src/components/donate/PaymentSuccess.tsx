@@ -52,7 +52,6 @@ export default function PaymentSuccess({ donation, onDone }: { donation: MyDonat
     opacity: rings.interpolate({ inputRange: [start, start + 0.15, 1], outputRange: [0, 0.45, 0], extrapolate: 'clamp' }),
     transform: [{ scale: rings.interpolate({ inputRange: [start, 1], outputRange: [1, 2.4], extrapolate: 'clamp' }) }],
   });
-  const cash = donation.method === 'Cash';
 
   return (
     <Animated.View style={[styles.screen, { opacity: fade }]} accessibilityLiveRegion="polite">
@@ -73,11 +72,7 @@ export default function PaymentSuccess({ donation, onDone }: { donation: MyDonat
           <Text style={styles.amount}>{formatINR(donation.amount)}</Text>
           <Text style={styles.title}>{t('Thank you for your donation!')}</Text>
           <Text style={styles.meta}>{`${receiptNo(donation.id)} · ${t(donation.purpose)} · ${t(donation.method)}`}</Text>
-          <Text style={styles.note}>
-            {t(cash
-              ? 'Please pay at the office. Your receipt is confirmed once the treasurer receives it.'
-              : 'We have your payment details. The treasurer will verify them shortly.')}
-          </Text>
+          <Text style={styles.note}>{t('We have your payment details. The treasurer will verify them shortly.')}</Text>
         </Animated.View>
       </Pressable>
     </Animated.View>

@@ -77,7 +77,24 @@ export const deleteUnpaidDonations = async () => {
     }
 };
 
+// Keeps Render's free server awake: a request to its own public /health (no database query, so Neon can still sleep).
+// It can't wake a server that is already stopped; an outside uptime monitor on the same URL can
+export const pingHealth = async () => {
+    try {
+        const response = await fetch(constant.KEEP_AWAKE_URL, { signal: AbortSignal.timeout(constant.KEEP_AWAKE_TIMEOUT_MS) });
+        await response.text();
+        if (!response.ok) console.error(`[cron] Keep-awake ping: HTTP ${response.status}`);
+        return response.ok;
+    } catch (error) {
+        console.error("[cron] Keep-awake ping failed:", error.message);
+        return false;
+    }
+};
+
 const startCronJobs = () => {
+    // Every 5 minutes, on Render only (see KEEP_AWAKE_SCHEDULE)
+    if (constant.KEEP_AWAKE_URL) cron.schedule(constant.KEEP_AWAKE_SCHEDULE, pingHealth);
+
     // Once on start, so a server that was off at midnight still cleans up
     deleteExpiredOtps();
 
